@@ -1,0 +1,16 @@
+{
+  "name": "sign-language-web",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "description": "Build-time only. The shipped site is static: no bundler, no runtime deps. This manifest exists solely to vendor MediaPipe's wasm assets into web/vendor/ so the page makes no CDN request.",
+  "scripts": {
+    "vendor": "node tools/vendor.mjs",
+    "export": "python tools/export_model.py && python tools/export_feature_parity.py",
+    "check": "node tools/verify_features.mjs && node tools/verify_infer.mjs && node tools/verify_gate.mjs && node tools/contrast.mjs && node tools/glyphcheck.mjs",
+    "serve": "node server.mjs"
+  },
+  "devDependencies": {
+    "@mediapipe/tasks-vision": "1.0.1"
+  }
+}

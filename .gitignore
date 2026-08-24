@@ -1,0 +1,34 @@
+# Secrets
+.env
+.env.*
+!.env.example
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# ML data and artifacts — large, regenerable, and not source
+ml/data/
+ml/artifacts/
+ml/artifacts_interim/
+*.npy
+*.keras
+
+# Flutter
+app/build/
+app/.dart_tool/
+app/.flutter-plugins-dependencies
+app/android/.gradle/
+app/android/local.properties
+app/.idea/
+
+# Web
+web/node_modules/
+web/dist/
+
+# OS
+Thumbs.db
+desktop.ini

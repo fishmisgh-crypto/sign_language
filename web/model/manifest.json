@@ -1,0 +1,120 @@
+{
+ "_comment": "Written by web/tools/export_model.py. weights.bin is a flat float32 array; slice it with the offsets below. Gate order inside every GRU kernel is z, r, h and bias row 0 is the input bias (reset_after=True).",
+ "source_model": "ml/artifacts_interim/model_interim.keras",
+ "timesteps": 32,
+ "features": 153,
+ "labels": [
+  "boy",
+  "bye",
+  "close",
+  "dad",
+  "drink",
+  "finish"
+ ],
+ "num_classes": 6,
+ "float_count": 283718,
+ "weights": {
+  "fw_kernel": {
+   "shape": [
+    153,
+    384
+   ],
+   "offset": 0,
+   "length": 58752
+  },
+  "fw_recurrent": {
+   "shape": [
+    128,
+    384
+   ],
+   "offset": 58752,
+   "length": 49152
+  },
+  "fw_bias": {
+   "shape": [
+    2,
+    384
+   ],
+   "offset": 107904,
+   "length": 768
+  },
+  "bw_kernel": {
+   "shape": [
+    153,
+    384
+   ],
+   "offset": 108672,
+   "length": 58752
+  },
+  "bw_recurrent": {
+   "shape": [
+    128,
+    384
+   ],
+   "offset": 167424,
+   "length": 49152
+  },
+  "bw_bias": {
+   "shape": [
+    2,
+    384
+   ],
+   "offset": 216576,
+   "length": 768
+  },
+  "g2_kernel": {
+   "shape": [
+    256,
+    192
+   ],
+   "offset": 217344,
+   "length": 49152
+  },
+  "g2_recurrent": {
+   "shape": [
+    64,
+    192
+   ],
+   "offset": 266496,
+   "length": 12288
+  },
+  "g2_bias": {
+   "shape": [
+    2,
+    192
+   ],
+   "offset": 278784,
+   "length": 384
+  },
+  "d1_kernel": {
+   "shape": [
+    64,
+    64
+   ],
+   "offset": 279168,
+   "length": 4096
+  },
+  "d1_bias": {
+   "shape": [
+    64
+   ],
+   "offset": 283264,
+   "length": 64
+  },
+  "d2_kernel": {
+   "shape": [
+    64,
+    6
+   ],
+   "offset": 283328,
+   "length": 384
+  },
+  "d2_bias": {
+   "shape": [
+    6
+   ],
+   "offset": 283712,
+   "length": 6
+  }
+ }
+}

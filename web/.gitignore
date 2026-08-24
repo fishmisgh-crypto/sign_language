@@ -1,0 +1,5 @@
+# Build-time only; the shipped site is web/ minus these.
+node_modules/
+
+# Vendored third-party runtime assets (~26 MB), regenerate with: npm install && npm run vendor
+vendor/
