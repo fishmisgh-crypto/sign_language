@@ -1,0 +1,39 @@
+{
+  "architecture": "1D Separable Temporal CNN",
+  "timesteps": 32,
+  "features": 126,
+  "classes": [
+    "boy",
+    "bye",
+    "close",
+    "dad",
+    "drink",
+    "finish"
+  ],
+  "val_accuracy": 0.7597765326499939,
+  "per_class_recall": {
+    "boy": 0.7333333333333333,
+    "bye": 0.84375,
+    "close": 0.90625,
+    "dad": 0.6774193548387096,
+    "drink": 0.875,
+    "finish": 0.4090909090909091
+  },
+  "train_samples": 369,
+  "val_samples": 179,
+  "train_participants": 14,
+  "val_participants": 7,
+  "parameters": 40534,
+  "experiment_comparison": {
+    "1D_Temporal_CNN": {
+      "val_accuracy": 0.7597765326499939,
+      "params": 40534,
+      "time_sec": 14.387834787368774
+    },
+    "GRU": {
+      "val_accuracy": 0.748603343963623,
+      "params": 27110,
+      "time_sec": 20.534245252609253
+    }
+  }
+}

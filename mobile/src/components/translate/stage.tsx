@@ -1,7 +1,10 @@
-import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import React, { type ReactNode, useRef } from 'react';
+import { StyleSheet, View, Platform, Pressable } from 'react-native';
+import { Camera, useCameraPermission, useCameraDevice } from 'react-native-vision-camera';
 
+import { SkeletonOverlay } from '../vision/skeleton-overlay';
 import { ThemedText } from '../themed-text';
+import { Icon } from '../ui/icon';
 
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -10,28 +13,102 @@ import type { CameraFacing } from '@/vision/recognizer';
 
 /**
  * The camera surface: everything else in Translate floats on top of it.
- *
- * There is no preview until the native build, so this paints an explicit
- * placeholder rather than a black rectangle — a black rectangle is exactly what
- * a broken camera looks like, and the difference matters when someone is
- * deciding whether the app is working.
+ * Supports both Web (MediaPipe video) and Native Android/iOS (react-native-vision-camera).
  */
 export function Stage({
   live,
   placeholder,
+  landmarks,
+  facing = 'front',
+  onCameraRef,
   children,
 }: {
   live: boolean;
   placeholder: string;
+  landmarks?: Array<{ x: number; y: number; z?: number }> | null;
+  facing?: CameraFacing;
+  onCameraRef?: (ref: React.RefObject<Camera>) => void;
   children: ReactNode;
 }) {
   const theme = useTheme();
+  const cameraRef = useRef<Camera>(null);
+  const { hasPermission, requestPermission } = useCameraPermission();
+  const device = useCameraDevice(facing === 'front' ? 'front' : 'back');
+
+  const isNative = Platform.OS === 'android' || Platform.OS === 'ios';
+
+  // Notify parent of camera ref for frame processor attachment
+  React.useEffect(() => {
+    onCameraRef?.(cameraRef);
+  }, [onCameraRef]);
 
   return (
     <View style={[styles.stage, { backgroundColor: theme.backgroundElement }]}>
-      {!live && (
+      {/* Native Hardware Camera View on Android / iOS using Vision Camera */}
+      {isNative && live && hasPermission && device && (
+        <Camera
+          ref={cameraRef}
+          style={StyleSheet.absoluteFill}
+          device={device}
+          isActive={live}
+          photo={false}
+          video={false}
+          audio={false}
+          frameProcessor={undefined}
+        />
+      )}
+
+      {/* Permission Request Prompt on Native if not yet granted */}
+      {isNative && !hasPermission && (
+        <View style={styles.permissionPrompt}>
+          <Icon name="camera" size={32} color={theme.brand} />
+          <ThemedText type="smallBold" style={{ textAlign: 'center' }}>
+            Camera Permission Required
+          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center', maxWidth: 260 }}>
+            HandSign recognizes signs from your camera. All processing happens on your phone.
+          </ThemedText>
+          <Pressable
+            accessibilityRole="button"
+            onPress={requestPermission}
+            style={({ pressed }) => [
+              styles.grantBtn,
+              { backgroundColor: theme.brand },
+              pressed && styles.pressed,
+            ]}>
+            <ThemedText type="smallBold" style={{ color: '#080C14' }}>
+              Enable Camera
+            </ThemedText>
+          </Pressable>
+        </View>
+      )}
+
+      {/* Hand guide background frame when camera is live */}
+      {live && (
+        <View style={styles.guideContainer} pointerEvents="none">
+          <View style={[styles.guideBox, { borderColor: `${theme.brand}44` }]}>
+            <ThemedText type="label" themeColor="textTertiary" style={styles.guideText}>
+              KEEP HAND CENTERED
+            </ThemedText>
+          </View>
+        </View>
+      )}
+
+      {/* Real-time skeleton visualization */}
+      {live && landmarks && (
+        <SkeletonOverlay
+          landmarks={landmarks}
+          width={360}
+          height={480}
+        />
+      )}
+
+      {!live && (!isNative || hasPermission) && (
         <View style={styles.placeholder} pointerEvents="none">
-          <ThemedText type="label" themeColor="textSecondary">
+          <View style={[styles.cameraOffIcon, { borderColor: theme.border, backgroundColor: theme.surfacePrimary }]}>
+            <Icon name="camera" size={24} color={theme.textTertiary} strokeWidth={1.5} />
+          </View>
+          <ThemedText type="label" themeColor="textTertiary" style={styles.placeholderText}>
             {placeholder}
           </ThemedText>
         </View>
@@ -42,12 +119,8 @@ export function Stage({
 }
 
 /**
- * The one thing the signer looks at: which letter is being read, and how close
- * it is to being accepted.
- *
- * The tile fills from the bottom as the letter is held. That fill is the whole
- * feedback loop — it teaches the rhythm of the gate without a word of
- * instruction, and it is the reason nobody needs to press anything.
+ * The centered reticle showing the letter being read, holding progress,
+ * and recognition state.
  */
 export function Reticle({ decision }: { decision: GateDecision }) {
   const theme = useTheme();
@@ -56,8 +129,8 @@ export function Reticle({ decision }: { decision: GateDecision }) {
     return (
       <View style={styles.reticleArea}>
         <View style={[styles.tile, styles.tileIdle, { borderColor: theme.border }]}>
-          <ThemedText type="label" themeColor="textSecondary" style={styles.idleHint}>
-            Show a hand
+          <ThemedText type="label" themeColor="textTertiary" style={styles.idleHint}>
+            POSITION HAND
           </ThemedText>
         </View>
       </View>
@@ -68,7 +141,7 @@ export function Reticle({ decision }: { decision: GateDecision }) {
   const accent = unsure
     ? theme.warning
     : decision.kind === 'commit'
-      ? theme.success
+      ? theme.brand
       : theme.live;
 
   const progress = decision.kind === 'holding' ? decision.progress : 1;
@@ -80,16 +153,17 @@ export function Reticle({ decision }: { decision: GateDecision }) {
           styles.tile,
           {
             borderColor: accent,
-            backgroundColor: theme.background,
-            // Dotted is the app's single, consistent signal for "shown, not
-            // accepted". It is used nowhere else.
+            backgroundColor: theme.surfacePrimary,
             borderStyle: unsure ? 'dotted' : 'solid',
+            shadowColor: accent,
+            shadowOpacity: 0.25,
+            shadowRadius: 12,
           },
         ]}>
         <View
           style={[
             styles.fill,
-            { backgroundColor: accent, height: `${progress * 100}%`, opacity: unsure ? 0.14 : 0.22 },
+            { backgroundColor: accent, height: `${progress * 100}%`, opacity: unsure ? 0.16 : 0.26 },
           ]}
           pointerEvents="none"
         />
@@ -98,7 +172,7 @@ export function Reticle({ decision }: { decision: GateDecision }) {
         </ThemedText>
       </View>
 
-      <View style={[styles.caption, { backgroundColor: theme.scrim }]}>
+      <View style={[styles.caption, { backgroundColor: theme.surfaceInteractive }]}>
         <ThemedText type="smallBold" style={{ color: accent }}>
           {captionFor(decision)}
         </ThemedText>
@@ -107,39 +181,33 @@ export function Reticle({ decision }: { decision: GateDecision }) {
   );
 }
 
-/** `del` and `space` are actions, not letters, and must not read as words. */
 function glyphFor(label: string): string {
-  if (label === 'space') return '␣';
-  if (label === 'del') return '⌫';
+  if (label === 'space') return 'SPACE';
+  if (label === 'del') return 'DEL';
   return label;
 }
 
 function captionFor(decision: GateDecision): string {
   switch (decision.kind) {
     case 'commit':
-      return 'Added';
+      return 'Committed';
     case 'holding':
-      return 'Hold';
+      return 'Hold steady…';
     case 'unsure':
-      return decision.reason === 'motion' ? 'Drawn in the air — tap to add' : 'Not sure — tap to add';
+      return decision.reason === 'motion' ? 'Motion sign — tap to add' : 'Low confidence — tap to add';
     default:
       return '';
   }
 }
 
-/**
- * Which way the phone is looking, said in terms of who is signing rather than
- * which lens is on. "Back camera" means nothing mid-conversation; "Reading
- * them" does.
- */
 export function DirectionPill({ facing }: { facing: CameraFacing }) {
   const theme = useTheme();
 
   return (
-    <View style={[styles.pill, { backgroundColor: theme.scrim }]}>
+    <View style={[styles.pill, { backgroundColor: theme.surfaceInteractive, borderColor: theme.border }]}>
       <View style={[styles.dot, { backgroundColor: theme.live }]} />
       <ThemedText type="smallBold" style={{ color: theme.text }}>
-        {facing === 'front' ? 'You are signing' : 'Reading their signs'}
+        {facing === 'front' ? 'Front (Self)' : 'Rear (Bystander)'}
       </ThemedText>
     </View>
   );
@@ -151,19 +219,65 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
+    position: 'relative',
+  },
+  permissionPrompt: {
+    alignItems: 'center',
+    gap: Spacing.three,
+    padding: Spacing.four,
+    zIndex: 20,
+  },
+  grantBtn: {
+    paddingHorizontal: Spacing.four,
+    paddingVertical: Spacing.two + 4,
+    borderRadius: Radius.pill,
+  },
+  guideContainer: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  guideBox: {
+    width: 260,
+    height: 320,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderRadius: Radius.xl,
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    paddingTop: Spacing.three,
+    opacity: 0.6,
+  },
+  guideText: {
+    letterSpacing: 1.5,
   },
   placeholder: {
     position: 'absolute',
-    top: Spacing.four,
-    alignSelf: 'center',
+    top: Spacing.five,
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
+  cameraOffIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: Radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  placeholderText: {
+    textAlign: 'center',
+    maxWidth: 260,
+    letterSpacing: 1,
   },
   reticleArea: {
     alignItems: 'center',
     gap: Spacing.twoHalf,
+    zIndex: 10,
   },
   tile: {
-    width: 132,
-    height: 132,
+    width: 140,
+    height: 140,
     borderRadius: Radius.xl,
     borderWidth: 3,
     alignItems: 'center',
@@ -172,11 +286,12 @@ const styles = StyleSheet.create({
   },
   tileIdle: {
     borderStyle: 'dashed',
-    borderWidth: 2,
+    borderWidth: 1.5,
     backgroundColor: 'transparent',
   },
   idleHint: {
     textAlign: 'center',
+    letterSpacing: 1.2,
   },
   fill: {
     position: 'absolute',
@@ -185,12 +300,12 @@ const styles = StyleSheet.create({
     bottom: 0,
   },
   letter: {
-    fontSize: 72,
-    lineHeight: 84,
+    fontSize: 54,
+    lineHeight: 64,
     fontWeight: '800',
   },
   caption: {
-    paddingHorizontal: Spacing.twoHalf,
+    paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.one,
     borderRadius: Radius.pill,
   },
@@ -201,10 +316,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.twoHalf,
     paddingVertical: Spacing.two,
     borderRadius: Radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   dot: {
-    width: 8,
-    height: 8,
+    width: 6,
+    height: 6,
     borderRadius: Radius.pill,
+  },
+  pressed: {
+    opacity: 0.75,
   },
 });

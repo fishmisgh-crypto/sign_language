@@ -1,43 +1,147 @@
-import { Link } from 'expo-router';
+import { useState } from 'react';
 import { Image } from 'expo-image';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Link, useRouter } from 'expo-router';
+import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
-import { Radius, Spacing } from '@/constants/theme';
+import { Icon } from '@/components/ui/icon';
+import { BottomTabInset, Radius, Spacing } from '@/constants/theme';
 import { SIGNS, illustrationName, isRecognizable } from '@/data/content';
 import type { SignDefinition } from '@/data/content';
 import { SIGN_ILLUSTRATIONS } from '@/data/illustrations.generated';
 import { useTheme } from '@/hooks/use-theme';
 
-/**
- * Learn — the half of the product that is not translation.
- *
- * Someone who cannot sign at all needs somewhere to start, and the dictionary
- * is deliberately wider than what the camera can grade: it teaches six word
- * signs the classifier has never seen, because the alphabet alone is not sign
- * language.
- */
 export default function LearnScreen() {
-  const categories = [...new Set(SIGNS.map((s) => s.category))];
+  const theme = useTheme();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const [query, setQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<string>('All');
+
+  const categories = ['All', ...new Set(SIGNS.map((s) => s.category))];
+
+  const filteredSigns = SIGNS.filter((sign) => {
+    const matchesCategory =
+      selectedCategory === 'All' || sign.category === selectedCategory;
+    const matchesQuery =
+      query.trim() === '' ||
+      sign.title.toLowerCase().includes(query.toLowerCase()) ||
+      sign.cue.toLowerCase().includes(query.toLowerCase());
+    return matchesCategory && matchesQuery;
+  });
 
   return (
-    <Screen
-      title="Learn"
-      subtitle="The American manual alphabet, plus a few everyday signs. Tap any sign for how to shape your hand.">
-      {categories.map((category) => (
-        <View key={category} style={styles.section}>
-          <ThemedText type="smallBold" themeColor="textSecondary">
-            {category}
-          </ThemedText>
-          <View style={styles.grid}>
-            {SIGNS.filter((s) => s.category === category).map((sign) => (
-              <SignCard key={sign.id} sign={sign} />
-            ))}
+    <View style={[styles.root, { backgroundColor: theme.background }]}>
+      {/* Header */}
+      <View style={[styles.header, { paddingTop: insets.top + Spacing.four, borderColor: theme.border }]}>
+        <View style={styles.titleRow}>
+          <View>
+            <ThemedText type="subtitle">Sign Catalog</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              American manual alphabet and core vocabulary
+            </ThemedText>
           </View>
         </View>
-      ))}
-    </Screen>
+
+        {/* Search */}
+        <View style={[styles.searchBar, { backgroundColor: theme.surfaceInteractive, borderColor: theme.border }]}>
+          <Icon name="search" size={16} color={theme.textTertiary} />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search letters or words…"
+            placeholderTextColor={theme.textTertiary}
+            style={[styles.searchInput, { color: theme.text }]}
+            accessibilityLabel="Search signs"
+          />
+          {query.length > 0 && (
+            <Pressable onPress={() => setQuery('')} accessibilityLabel="Clear search">
+              <Icon name="x" size={14} color={theme.textTertiary} />
+            </Pressable>
+          )}
+        </View>
+
+        {/* Category Pills */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.categoryScroll}>
+          {categories.map((cat) => {
+            const isSelected = selectedCategory === cat;
+            return (
+              <Pressable
+                key={cat}
+                accessibilityRole="button"
+                onPress={() => setSelectedCategory(cat)}
+                style={({ pressed }) => [
+                  styles.categoryPill,
+                  {
+                    backgroundColor: isSelected ? theme.brand : theme.surfaceInteractive,
+                    borderColor: isSelected ? theme.brand : theme.border,
+                  },
+                  pressed && styles.pressed,
+                ]}>
+                <ThemedText
+                  type="label"
+                  style={{ color: isSelected ? theme.onBrand : theme.textSecondary }}>
+                  {cat.toUpperCase()}
+                </ThemedText>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </View>
+
+      {/* Content */}
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: insets.bottom + BottomTabInset + Spacing.six },
+        ]}
+        showsVerticalScrollIndicator={false}>
+
+        {/* Interactive Practice Banner */}
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push('/learn/practice' as any)}
+          style={({ pressed }) => [
+            styles.practiceBanner,
+            { backgroundColor: theme.surfacePrimary, borderColor: theme.brand },
+            pressed && styles.pressed,
+          ]}>
+          <View style={styles.practiceBannerContent}>
+            <View style={[styles.practiceIconWrap, { backgroundColor: `${theme.brand}22` }]}>
+              <Icon name="target" size={22} color={theme.brand} />
+            </View>
+            <View style={styles.practiceTextWrap}>
+              <ThemedText type="smallBold">Interactive Practice Mode</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                Test your signing in real time with the camera and receive matching scores
+              </ThemedText>
+            </View>
+          </View>
+          <Icon name="arrow-right" size={16} color={theme.brand} />
+        </Pressable>
+
+        {/* Grid */}
+        <View style={styles.grid}>
+          {filteredSigns.map((sign) => (
+            <SignCard key={sign.id} sign={sign} />
+          ))}
+        </View>
+
+        {filteredSigns.length === 0 && (
+          <View style={styles.empty}>
+            <Icon name="search" size={28} color={theme.textTertiary} />
+            <ThemedText type="small" themeColor="textSecondary">
+              No signs match your search criteria.
+            </ThemedText>
+          </View>
+        )}
+      </ScrollView>
+    </View>
   );
 }
 
@@ -53,13 +157,11 @@ function SignCard({ sign }: { sign: SignDefinition }) {
         accessibilityLabel={`${sign.title}. ${sign.cue}`}
         style={({ pressed }) => [
           styles.card,
-          { backgroundColor: theme.backgroundElement, borderColor: theme.border },
+          { backgroundColor: theme.surfacePrimary, borderColor: theme.border },
           pressed && styles.pressed,
         ]}>
         {source === undefined || source === null ? (
-          // A word sign with no artwork. The title carries it rather than a
-          // broken image frame.
-          <View style={[styles.wordArt, { backgroundColor: theme.backgroundSelected }]}>
+          <View style={[styles.wordArt, { backgroundColor: theme.surfaceInteractive }]}>
             <ThemedText type="smallBold" numberOfLines={2} style={styles.wordArtText}>
               {sign.title}
             </ThemedText>
@@ -71,14 +173,17 @@ function SignCard({ sign }: { sign: SignDefinition }) {
         <ThemedText type="smallBold" numberOfLines={1}>
           {sign.title}
         </ThemedText>
-        {sign.isMotionSign && (
-          <ThemedText type="small" themeColor="warning">
-            moves
+        {sign.isMotionSign ? (
+          <ThemedText type="label" themeColor="warning">
+            MOTION
           </ThemedText>
-        )}
-        {!isRecognizable(sign) && !sign.isMotionSign && (
-          <ThemedText type="small" themeColor="textSecondary">
-            not checked
+        ) : isRecognizable(sign) ? (
+          <ThemedText type="label" themeColor="live">
+            CAMERA CHECK
+          </ThemedText>
+        ) : (
+          <ThemedText type="label" themeColor="textTertiary">
+            REFERENCE
           </ThemedText>
         )}
       </Pressable>
@@ -87,9 +192,76 @@ function SignCard({ sign }: { sign: SignDefinition }) {
 }
 
 const styles = StyleSheet.create({
-  section: {
+  root: {
+    flex: 1,
+  },
+  header: {
+    paddingHorizontal: Spacing.three,
+    paddingBottom: Spacing.twoHalf,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: Spacing.twoHalf,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  searchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: Spacing.two,
-    marginBottom: Spacing.four,
+    borderRadius: Radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: Spacing.twoHalf,
+    height: 42,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 14,
+    height: '100%',
+  },
+  categoryScroll: {
+    flexDirection: 'row',
+    gap: Spacing.one,
+    paddingVertical: Spacing.half,
+  },
+  categoryPill: {
+    paddingVertical: Spacing.one,
+    paddingHorizontal: Spacing.twoHalf,
+    borderRadius: Radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  scroll: {
+    flex: 1,
+  },
+  content: {
+    padding: Spacing.three,
+    gap: Spacing.three,
+  },
+  practiceBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: Spacing.three,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+  },
+  practiceBannerContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.twoHalf,
+    flex: 1,
+  },
+  practiceIconWrap: {
+    width: 44,
+    height: 44,
+    borderRadius: Radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  practiceTextWrap: {
+    flex: 1,
+    gap: 2,
   },
   grid: {
     flexDirection: 'row',
@@ -97,15 +269,13 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
   },
   card: {
-    width: 96,
+    width: '30.8%',
+    minWidth: 96,
     padding: Spacing.two,
     borderRadius: Radius.md,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     gap: Spacing.one,
-  },
-  pressed: {
-    opacity: 0.7,
   },
   art: {
     width: 72,
@@ -121,5 +291,14 @@ const styles = StyleSheet.create({
   },
   wordArtText: {
     textAlign: 'center',
+  },
+  empty: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: Spacing.six,
+    gap: Spacing.two,
+  },
+  pressed: {
+    opacity: 0.75,
   },
 });

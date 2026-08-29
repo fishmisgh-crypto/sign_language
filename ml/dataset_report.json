@@ -1,0 +1,50 @@
+{
+  "total_sequences_verified": 548,
+  "valid_sequences": 548,
+  "corrupt_files_count": 0,
+  "empty_sequences_count": 0,
+  "corrupt_files": [],
+  "classes_count": 6,
+  "class_distribution": {
+    "dad": 95,
+    "boy": 93,
+    "close": 96,
+    "bye": 96,
+    "drink": 98,
+    "finish": 70
+  },
+  "participants_count": 21,
+  "participant_distribution": {
+    "16069": 27,
+    "18796": 29,
+    "2044": 29,
+    "22343": 27,
+    "25571": 24,
+    "26734": 26,
+    "27610": 26,
+    "28656": 28,
+    "29302": 28,
+    "30680": 28,
+    "32319": 28,
+    "34503": 28,
+    "36257": 28,
+    "37055": 28,
+    "37779": 28,
+    "4718": 26,
+    "49445": 20,
+    "53618": 23,
+    "55372": 24,
+    "61333": 22,
+    "62590": 21
+  },
+  "frame_statistics": {
+    "min_frames": 3,
+    "max_frames": 312,
+    "mean_frames": 33.26642335766423,
+    "median_frames": 20.0,
+    "std_frames": 37.64934015643473
+  },
+  "target_temporal_window": 32,
+  "kaggle_api_status": "401_competition_rules_unaccepted_by_account",
+  "missing_classes_count": 34
+}

@@ -1,312 +1,210 @@
-import * as Haptics from 'expo-haptics';
-import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useEffect, useState } from 'react';
+import { Pressable, ScrollView, StatusBar, StyleSheet, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { Image } from 'expo-image';
 
-import { PhraseSheet } from '@/components/translate/phrase-sheet';
-import { LiveLine } from '@/components/translate/live-line';
-import { DirectionPill, Reticle, Stage } from '@/components/translate/stage';
+import { OnboardingModal } from '@/components/onboarding-modal';
 import { ThemedText } from '@/components/themed-text';
-import { BottomTabInset, Radius, Spacing } from '@/constants/theme';
-import { useRecognitionSession } from '@/hooks/use-recognition-session';
+import { Icon } from '@/components/ui/icon';
+import { SIGN_ILLUSTRATIONS } from '@/data/illustrations.generated';
+import { illustrationName, SIGNS } from '@/data/content';
+import { HistoryStore, type HistoryEntry } from '@/storage/history-store';
+import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { NO_VOICES, type SpeechPlan, type VoiceAvailability } from '@/speech/policy';
-import { Speaker } from '@/speech/speaker';
-import { MockRecognizer, scriptFrom } from '@/vision/mock-recognizer';
-import {
-  RecognizerUnavailableError,
-  createRecognizer,
-  type CameraFacing,
-  type Recognizer,
-} from '@/vision/recognizer';
-import type { Utterance } from '@/vision/session';
 
-/** Names the wake lock so it is released by the same handle that took it. */
-const KEEP_AWAKE_TAG = 'eslt-translating';
-
-/**
- * Translate — the whole product.
- *
- * One surface, two directions. Point the front camera at yourself and your
- * signs are spoken aloud; flip to the back camera and someone else's signs are
- * read for you. It is the same pipeline either way — the flip only changes
- * whether the frame is mirrored, which the chirality rule already handles.
- *
- * Nothing here requires a tap. You cannot press a button while signing, so
- * letters land on their own, dropping your hand finishes the word, and the word
- * is spoken. The controls exist only for correction.
- */
-export default function TranslateScreen() {
-  const theme = useTheme();
-  const insets = useSafeAreaInsets();
-
-  const [facing, setFacing] = useState<CameraFacing>('front');
-  const [recognizer, setRecognizer] = useState<Recognizer | null>(null);
-  const [unavailable, setUnavailable] = useState<string | null>(null);
-  const [spoken, setSpoken] = useState<SpeechPlan | null>(null);
-  const [voices, setVoices] = useState<VoiceAvailability>(NO_VOICES);
-  const [phrasesOpen, setPhrasesOpen] = useState(false);
-
-  const speaker = useRef(new Speaker()).current;
-
-  // Ask the OS once what it can say. The answer decides whether the app can
-  // speak Amharic at all, and it is shown rather than hidden.
-  useEffect(() => {
-    let alive = true;
-    void speaker.prepare().then((available) => {
-      if (alive) setVoices(available);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [speaker]);
-
-  const handleUtterance = useCallback(
-    (utterance: Utterance) => {
-      setSpoken(speaker.speak(utterance, 'am'));
-      // The person signing is Deaf and cannot hear the speech. A pulse is their
-      // only confirmation that the word actually went out — without it they are
-      // signing into a void.
-      if (Platform.OS !== 'web') {
-        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      }
-    },
-    [speaker],
+/** Pick a daily sign deterministically by calendar day */
+function getDailySign() {
+  const dayOfYear = Math.floor(
+    (Date.now() - new Date(new Date().getFullYear(), 0, 0).getTime()) / 86_400_000,
   );
+  return SIGNS[dayOfYear % SIGNS.length];
+}
 
-  const { session, state } = useRecognitionSession(recognizer, handleUtterance);
+export default function HomeScreen() {
+  const theme = useTheme();
+  const router = useRouter();
+  const dailySign = getDailySign();
+  const artKey = illustrationName(dailySign);
+  const dailyIllustration = artKey ? SIGN_ILLUSTRATIONS[artKey] : null;
+  const [recentEntries, setRecentEntries] = useState<HistoryEntry[]>([]);
 
-  const start = useCallback((next: CameraFacing) => {
-    try {
-      setRecognizer(createRecognizer(next));
-      setUnavailable(null);
-    } catch (error) {
-      setUnavailable(
-        error instanceof RecognizerUnavailableError
-          ? error.message
-          : 'The camera could not be started.',
-      );
-    }
-  }, []);
-
-  const startDemo = useCallback(() => {
-    // Explicit, named, greppable. The only way the mock ever runs.
-    setRecognizer(new MockRecognizer(scriptFrom('WATER..MILK..'), { loop: true }));
-    setUnavailable(null);
-  }, []);
-
-  const flip = useCallback(() => {
-    const next: CameraFacing = facing === 'front' ? 'back' : 'front';
-    setFacing(next);
-    if (recognizer?.isLive === true) start(next);
-  }, [facing, recognizer, start]);
-
-  const stop = useCallback(() => {
-    speaker.stop();
-    setRecognizer(null);
-    setSpoken(null);
-  }, [speaker]);
-
-  const running = state.running;
-  const live = recognizer?.isLive ?? false;
-
-  // The screen must not sleep mid-conversation, because signing never touches
-  // it — but only while translating. Holding the wake lock for the whole time
-  // the app is open would flatten the battery on a screen nobody is using.
   useEffect(() => {
-    if (!running) return;
-    void activateKeepAwakeAsync(KEEP_AWAKE_TAG);
-    return () => {
-      void deactivateKeepAwake(KEEP_AWAKE_TAG);
-    };
-  }, [running]);
+    const unsub = HistoryStore.subscribe((list) => {
+      setRecentEntries(list.slice(0, 3));
+    });
+    return () => unsub();
+  }, []);
 
   return (
     <View style={[styles.root, { backgroundColor: theme.background }]}>
-      <Stage
-        live={live}
-        placeholder={
-          recognizer === null
-            ? 'Camera off'
-            : live
-              ? ''
-              : 'Scripted demo — no camera is being read'
-        }>
-        <View style={[styles.topRow, { paddingTop: insets.top + Spacing.two }]}>
-          <DirectionPill facing={facing} />
-          <FloatingButton label="Flip" onPress={flip} />
-        </View>
+      <StatusBar barStyle="light-content" />
+      <OnboardingModal />
 
-        <Reticle decision={state.decision} />
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}>
 
-        {state.decision.kind === 'unsure' && (
-          // J and Z are drawn in the air and can never be committed from a
-          // still frame. Without this they are simply unspellable.
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => session?.acceptUnsure()}
-            style={({ pressed }) => [
-              styles.acceptButton,
-              { backgroundColor: theme.warning },
-              pressed && styles.pressed,
-            ]}>
-            <ThemedText type="smallBold" style={{ color: theme.onBrand }}>
-              Add {state.decision.label}
+        {/* Header */}
+        <View style={styles.header}>
+          <View>
+            <ThemedText type="label" themeColor="textTertiary" style={styles.eyebrow}>
+              HANDSIGN
             </ThemedText>
-          </Pressable>
-        )}
-
-        <View style={styles.bottomRow}>
-          <FloatingButton label="Phrases" onPress={() => setPhrasesOpen(true)} />
-          {state.text.length > 0 && (
-            <>
-              <FloatingButton label="Undo" onPress={() => session?.backspace()} />
-              <FloatingButton label="Clear" onPress={() => session?.clear()} />
-            </>
-          )}
-        </View>
-      </Stage>
-
-      {!running && (
-        <StartPanel
-          unavailable={unavailable}
-          onStart={() => start(facing)}
-          onDemo={startDemo}
-        />
-      )}
-
-      {running && (
-        <View style={{ paddingBottom: insets.bottom + BottomTabInset }}>
-          <LiveLine
-            state={state}
-            spoken={spoken}
-            voiceUnavailable={!voices.am && !voices.om && !voices.en}
-          />
-          <Pressable
-            accessibilityRole="button"
-            onPress={stop}
-            style={({ pressed }) => [styles.stopRow, pressed && styles.pressed]}>
-            <ThemedText type="smallBold" themeColor="textSecondary">
-              Stop
+            <ThemedText type="title" style={styles.headline}>
+              Sign language,{'\n'}through your camera.
             </ThemedText>
-          </Pressable>
+          </View>
         </View>
-      )}
 
-      <PhraseSheet
-        visible={phrasesOpen}
-        onClose={() => setPhrasesOpen(false)}
-        onSpeak={(phrase) => {
-          setSpoken(
-            speaker.speak(
-              {
-                text: phrase.english,
-                match: {
-                  entry: {
-                    label: phrase.id,
-                    english: phrase.english,
-                    amharic: phrase.amharic,
-                    transliteration: '',
-                    oromo: phrase.oromo,
-                    note: null,
-                  },
-                  matched: phrase.english,
-                },
-              },
-              'am',
-            ),
-          );
-        }}
-      />
-    </View>
-  );
-}
-
-/** The state before anything is running: what this app is, and how to begin. */
-function StartPanel({
-  unavailable,
-  onStart,
-  onDemo,
-}: {
-  unavailable: string | null;
-  onStart: () => void;
-  onDemo: () => void;
-}) {
-  const theme = useTheme();
-  const insets = useSafeAreaInsets();
-
-  return (
-    <View
-      style={[
-        styles.startPanel,
-        {
-          backgroundColor: theme.background,
-          borderColor: theme.border,
-          paddingBottom: insets.bottom + BottomTabInset + Spacing.four,
-        },
-      ]}>
-      <ThemedText type="title">Point and translate</ThemedText>
-      <ThemedText type="default" themeColor="textSecondary">
-        Fingerspell a word and drop your hand. ESLT reads the letters, shows the
-        word in Amharic and Afaan Oromo, and speaks it aloud. No buttons.
-      </ThemedText>
-
-      {unavailable !== null && (
-        <View style={[styles.notice, { borderColor: theme.warning }]}>
-          <ThemedText type="smallBold" themeColor="warning">
-            Live camera is not in this build
-          </ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            {unavailable}
-          </ThemedText>
-        </View>
-      )}
-
-      <View style={styles.startRow}>
+        {/* Primary CTA */}
         <Pressable
           accessibilityRole="button"
-          onPress={onStart}
+          accessibilityLabel="Open camera to start translating"
+          onPress={() => router.push('/translate' as any)}
           style={({ pressed }) => [
-            styles.primary,
+            styles.heroCta,
             { backgroundColor: theme.brand },
             pressed && styles.pressed,
           ]}>
-          <ThemedText type="smallBold" style={{ color: theme.onBrand }}>
-            Start camera
+          <View style={styles.heroCtaInner}>
+            <View style={[styles.heroIconWrap, { backgroundColor: 'rgba(255,255,255,0.15)' }]}>
+              <Icon name="hand" size={22} color={theme.onBrand} strokeWidth={1.5} />
+            </View>
+            <View style={styles.heroCtaText}>
+              <ThemedText type="subtitle" style={{ color: theme.onBrand }}>
+                Start translating
+              </ThemedText>
+              <ThemedText type="small" style={{ color: 'rgba(255,255,255,0.75)' }}>
+                Point camera at your hand
+              </ThemedText>
+            </View>
+          </View>
+          <Icon name="arrow-right" size={18} color={theme.onBrand} />
+        </Pressable>
+
+        {/* Daily Sign */}
+        <View style={[styles.section, { backgroundColor: theme.surfacePrimary, borderColor: theme.border }]}>
+          <View style={styles.sectionHeader}>
+            <ThemedText type="label" themeColor="textSecondary">
+              DAILY SIGN
+            </ThemedText>
+            <Pressable
+              onPress={() =>
+                router.push({ pathname: '/learn/[id]', params: { id: dailySign.id } })
+              }
+              accessibilityLabel={`Learn sign for ${dailySign.title}`}>
+              <ThemedText type="label" themeColor="brand">
+                SEE STEPS
+              </ThemedText>
+            </Pressable>
+          </View>
+
+          <View style={styles.dailyBody}>
+            {dailyIllustration && (
+              <View style={[styles.dailyImageWrap, { backgroundColor: theme.surfaceInteractive }]}>
+                <Image
+                  source={dailyIllustration}
+                  style={styles.dailyImage}
+                  contentFit="contain"
+                  transition={160}
+                />
+              </View>
+            )}
+            <View style={styles.dailyInfo}>
+              <ThemedText type="title">{dailySign.title}</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary" style={styles.dailyCue} numberOfLines={3}>
+                {dailySign.cue}
+              </ThemedText>
+              {dailySign.isMotionSign && (
+                <ThemedText type="label" themeColor="warning">
+                  MOTION SIGN
+                </ThemedText>
+              )}
+            </View>
+          </View>
+        </View>
+
+        {/* Recent Translations */}
+        <View style={styles.recentHeader}>
+          <ThemedText type="label" themeColor="textSecondary">
+            RECENT TRANSLATIONS
           </ThemedText>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          onPress={onDemo}
-          style={({ pressed }) => [
-            styles.secondary,
-            { borderColor: theme.border },
-            pressed && styles.pressed,
-          ]}>
-          <ThemedText type="smallBold">Watch a demo</ThemedText>
-        </Pressable>
-      </View>
+          {recentEntries.length > 0 && (
+            <Pressable
+              onPress={() => router.push('/history' as any)}
+              accessibilityLabel="View all history">
+              <ThemedText type="label" themeColor="brand">
+                VIEW ALL
+              </ThemedText>
+            </Pressable>
+          )}
+        </View>
+
+        {recentEntries.length === 0 ? (
+          <View style={[styles.emptyState, { backgroundColor: theme.surfacePrimary, borderColor: theme.border }]}>
+            <Icon name="clock" size={24} color={theme.textTertiary} />
+            <ThemedText type="small" themeColor="textTertiary" style={{ textAlign: 'center' }}>
+              No translations yet.{'\n'}Start signing to see results here.
+            </ThemedText>
+          </View>
+        ) : (
+          <View style={[styles.recentList, { borderColor: theme.border }]}>
+            {recentEntries.map((entry, idx) => (
+              <View key={entry.id}>
+                <View style={styles.recentRow}>
+                  <View style={styles.recentText}>
+                    <ThemedText type="default">{entry.text}</ThemedText>
+                    {entry.match?.entry && (
+                      <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+                        {entry.match.entry.amharic} · {entry.match.entry.oromo}
+                      </ThemedText>
+                    )}
+                  </View>
+                  <ThemedText type="label" themeColor="textTertiary">
+                    {new Date(entry.timestamp).toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </ThemedText>
+                </View>
+                {idx < recentEntries.length - 1 && (
+                  <View style={[styles.divider, { backgroundColor: theme.border }]} />
+                )}
+              </View>
+            ))}
+          </View>
+        )}
+
+        {/* Quick nav */}
+        <View style={styles.quickNav}>
+          {[
+            { label: 'Learn signs', icon: 'book-open' as const, href: '/learn' },
+            { label: 'All history', icon: 'clock' as const, href: '/history' },
+          ].map((item) => (
+            <Pressable
+              key={item.href}
+              onPress={() => router.push(item.href as any)}
+              style={({ pressed }) => [
+                styles.quickNavBtn,
+                {
+                  backgroundColor: theme.surfacePrimary,
+                  borderColor: theme.border,
+                },
+                pressed && styles.pressed,
+              ]}>
+              <Icon name={item.icon} size={16} color={theme.textSecondary} />
+              <ThemedText type="small" themeColor="textSecondary">
+                {item.label}
+              </ThemedText>
+              <Icon name="chevron-right" size={14} color={theme.border} />
+            </Pressable>
+          ))}
+        </View>
+
+        <View style={styles.bottomPad} />
+      </ScrollView>
     </View>
-  );
-}
-
-function FloatingButton({ label, onPress }: { label: string; onPress: () => void }) {
-  const theme = useTheme();
-
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.floating,
-        { backgroundColor: theme.scrim },
-        pressed && styles.pressed,
-      ]}>
-      <ThemedText type="smallBold" style={{ color: theme.text }}>
-        {label}
-      </ThemedText>
-    </Pressable>
   );
 }
 
@@ -314,75 +212,139 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
   },
-  topRow: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
+  scroll: {
+    flex: 1,
+  },
+  content: {
+    paddingHorizontal: Spacing.three,
+    paddingTop: Spacing.fiveHalf,
+  },
+  header: {
+    marginBottom: Spacing.four,
+  },
+  eyebrow: {
+    marginBottom: Spacing.two,
+    letterSpacing: 2,
+  },
+  headline: {
+    lineHeight: 40,
+    letterSpacing: -0.5,
+  },
+  heroCta: {
+    borderRadius: Radius.lg,
+    padding: Spacing.three,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: Spacing.three,
-    gap: Spacing.two,
+    marginBottom: Spacing.four,
+    minHeight: 80,
   },
-  bottomRow: {
-    position: 'absolute',
-    bottom: Spacing.three,
-    left: Spacing.three,
-    right: Spacing.three,
+  heroCtaInner: {
     flexDirection: 'row',
-    gap: Spacing.two,
+    alignItems: 'center',
+    gap: Spacing.three,
+    flex: 1,
   },
-  floating: {
-    minHeight: 40,
-    paddingHorizontal: Spacing.three,
-    borderRadius: Radius.pill,
+  heroIconWrap: {
+    width: 48,
+    height: 48,
+    borderRadius: Radius.md,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  acceptButton: {
-    marginTop: Spacing.three,
-    paddingHorizontal: Spacing.four,
-    paddingVertical: Spacing.twoHalf,
-    borderRadius: Radius.pill,
+  heroCtaText: {
+    gap: 2,
   },
-  pressed: {
-    opacity: 0.7,
-  },
-  startPanel: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopLeftRadius: Radius.xl,
-    borderTopRightRadius: Radius.xl,
-    padding: Spacing.four,
+  section: {
+    borderRadius: Radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: Spacing.three,
+    marginBottom: Spacing.four,
     gap: Spacing.three,
   },
-  notice: {
-    borderWidth: StyleSheet.hairlineWidth,
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  dailyBody: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.three,
+  },
+  dailyImageWrap: {
+    width: 80,
+    height: 80,
     borderRadius: Radius.md,
-    padding: Spacing.three,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  dailyImage: {
+    width: 68,
+    height: 68,
+  },
+  dailyInfo: {
+    flex: 1,
     gap: Spacing.one,
   },
-  startRow: {
+  dailyCue: {
+    lineHeight: 20,
+  },
+  recentHeader: {
     flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: Spacing.two,
+  },
+  recentList: {
+    borderRadius: Radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    marginBottom: Spacing.three,
+    overflow: 'hidden',
+  },
+  recentRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: Spacing.twoHalf,
+    paddingHorizontal: Spacing.three,
     gap: Spacing.two,
   },
-  primary: {
+  recentText: {
     flex: 1,
-    minHeight: 52,
-    borderRadius: Radius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
+    gap: 2,
   },
-  secondary: {
-    minHeight: 52,
-    paddingHorizontal: Spacing.four,
+  divider: {
+    height: StyleSheet.hairlineWidth,
+    marginHorizontal: Spacing.three,
+  },
+  emptyState: {
+    borderRadius: Radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: Spacing.four,
+    alignItems: 'center',
+    gap: Spacing.two,
+    marginBottom: Spacing.three,
+  },
+  quickNav: {
+    gap: Spacing.two,
+    marginBottom: Spacing.two,
+  },
+  quickNavBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.twoHalf,
+    paddingVertical: Spacing.twoHalf,
+    paddingHorizontal: Spacing.three,
     borderRadius: Radius.md,
     borderWidth: StyleSheet.hairlineWidth,
-    alignItems: 'center',
-    justifyContent: 'center',
+    minHeight: 48,
   },
-  stopRow: {
-    alignItems: 'center',
-    paddingVertical: Spacing.twoHalf,
+  bottomPad: {
+    height: Spacing.fiveHalf,
+  },
+  pressed: {
+    opacity: 0.75,
   },
 });

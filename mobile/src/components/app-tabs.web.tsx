@@ -9,50 +9,65 @@ import {
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from './themed-text';
+import { Icon, type IconName } from './ui/icon';
 
 import { MaxContentWidth, MinTouchTarget, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-/**
- * The web fork of the tab bar. Native tabs have no web implementation, so this
- * file has to be kept in step with `app-tabs.tsx` — adding a screen means
- * editing both. The browser is where the whole UI gets reviewed before any
- * native build exists, so this is not a throwaway.
- */
+const TABS: Array<{ name: string; href: string; icon: IconName; label: string }> = [
+  { name: 'index',    href: '/',          icon: 'home',      label: 'Home'      },
+  { name: 'translate',href: '/translate', icon: 'hand',      label: 'Translate' },
+  { name: 'learn',   href: '/learn',     icon: 'book-open', label: 'Learn'     },
+  { name: 'history', href: '/history',   icon: 'clock',     label: 'History'   },
+  { name: 'settings',href: '/settings',  icon: 'settings',  label: 'Settings'  },
+];
+
 export default function AppTabs() {
   return (
     <Tabs>
       <TabSlot style={styles.slot} />
       <TabList asChild>
         <WebTabList>
-          <TabTrigger name="translate" href="/" asChild>
-            <TabButton>Translate</TabButton>
-          </TabTrigger>
-          <TabTrigger name="learn" href="/learn" asChild>
-            <TabButton>Learn</TabButton>
-          </TabTrigger>
-          <TabTrigger name="settings" href="/settings" asChild>
-            <TabButton>Settings</TabButton>
-          </TabTrigger>
+          {TABS.map((tab) => (
+            <TabTrigger key={tab.name} name={tab.name} href={tab.href as any} asChild>
+              <TabButton icon={tab.icon}>{tab.label}</TabButton>
+            </TabTrigger>
+          ))}
         </WebTabList>
       </TabList>
     </Tabs>
   );
 }
 
-function TabButton({ children, isFocused, ...props }: TabTriggerSlotProps) {
+function TabButton({
+  children,
+  icon,
+  isFocused,
+  ...props
+}: TabTriggerSlotProps & { icon: IconName }) {
   const theme = useTheme();
 
   return (
     <Pressable
       {...props}
+      accessibilityRole="tab"
       style={({ pressed }) => [
         styles.tabButton,
-        { backgroundColor: isFocused ? theme.backgroundSelected : 'transparent' },
+        {
+          backgroundColor: isFocused ? theme.surfaceSelected : 'transparent',
+        },
         pressed && styles.pressed,
       ]}>
-      <ThemedText type="smallBold" themeColor={isFocused ? 'text' : 'textSecondary'}>
-        {children}
+      <Icon
+        name={icon}
+        size={16}
+        color={isFocused ? theme.brand : theme.textSecondary}
+        strokeWidth={isFocused ? 2.5 : 1.75}
+      />
+      <ThemedText
+        type="label"
+        style={{ color: isFocused ? theme.brand : theme.textSecondary }}>
+        {children as string}
       </ThemedText>
     </Pressable>
   );
@@ -66,12 +81,25 @@ function WebTabList(props: TabListProps) {
       <View
         style={[
           styles.bar,
-          { backgroundColor: theme.backgroundElement, borderColor: theme.border },
+          {
+            backgroundColor: theme.surfacePrimary,
+            borderColor: theme.border,
+          },
         ]}>
-        <ThemedText type="label" themeColor="textSecondary" style={styles.brand}>
-          ESLT
-        </ThemedText>
-        {props.children}
+        {/* Brand wordmark */}
+        <View style={styles.brandGroup}>
+          <View style={[styles.brandMark, { backgroundColor: theme.brand }]}>
+            <ThemedText type="label" style={{ color: theme.onBrand, letterSpacing: 0 }}>
+              HS
+            </ThemedText>
+          </View>
+          <ThemedText type="smallBold" style={{ color: theme.text, letterSpacing: -0.3 }}>
+            HandSign
+          </ThemedText>
+        </View>
+
+        {/* Tab group */}
+        <View style={styles.tabGroup}>{props.children}</View>
       </View>
     </View>
   );
@@ -80,33 +108,60 @@ function WebTabList(props: TabListProps) {
 const styles = StyleSheet.create({
   slot: {
     height: '100%',
+    paddingBottom: 72,
   },
   dock: {
     position: 'absolute',
     bottom: 0,
     width: '100%',
-    padding: Spacing.three,
+    paddingHorizontal: Spacing.three,
+    paddingBottom: Spacing.three,
     alignItems: 'center',
     flexDirection: 'row',
     justifyContent: 'center',
+    zIndex: 100,
   },
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.two,
-    padding: Spacing.two,
-    paddingLeft: Spacing.four,
+    justifyContent: 'space-between',
+    paddingVertical: Spacing.two,
+    paddingHorizontal: Spacing.twoHalf,
     borderRadius: Radius.pill,
     borderWidth: StyleSheet.hairlineWidth,
     flexGrow: 1,
     maxWidth: MaxContentWidth,
+    // shadow for elevation
+    shadowColor: '#000',
+    shadowOpacity: 0.25,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 8,
   },
-  brand: {
-    marginRight: 'auto',
+  brandGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    paddingLeft: Spacing.one,
+  },
+  brandMark: {
+    width: 26,
+    height: 26,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
   },
   tabButton: {
-    minHeight: MinTouchTarget - 8,
-    paddingHorizontal: Spacing.four,
+    height: MinTouchTarget - 10,
+    paddingHorizontal: Spacing.twoHalf,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.one + 2,
     justifyContent: 'center',
     borderRadius: Radius.pill,
   },

@@ -2,10 +2,12 @@ import { useFonts } from 'expo-font';
 import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
-import { useColorScheme } from 'react-native';
+import { Platform, useColorScheme } from 'react-native';
 
 import AppTabs from '@/components/app-tabs';
 import { ETHIOPIC_FONT } from '@/constants/theme';
+import { HistoryStore } from '@/storage/history-store';
+import { SettingsStore } from '@/storage/settings-store';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -25,6 +27,15 @@ export default function RootLayout() {
     // rest of the app works. It must not strand the user on a splash screen.
     if (fontsLoaded || fontError) void SplashScreen.hideAsync();
   }, [fontsLoaded, fontError]);
+
+  // On native, hydrate stores from AsyncStorage at startup.
+  // On web the stores loaded synchronously from localStorage already.
+  useEffect(() => {
+    if (Platform.OS !== 'web') {
+      void SettingsStore.hydrate();
+      void HistoryStore.hydrate();
+    }
+  }, []);
 
   if (!fontsLoaded && !fontError) return null;
 

@@ -10,6 +10,7 @@ import { PHRASES_DATA } from './phrases.generated.ts';
 import { SIGNS_DATA } from './signs.generated.ts';
 import type { Phrase, SignDefinition, VocabularyEntry } from './types.ts';
 import { VOCABULARY_DATA } from './vocabulary.generated.ts';
+import { TEMPORAL_LABELS } from '../vision/temporal-contract.generated.ts';
 
 export type {
   HandshapeGroup,
@@ -26,19 +27,19 @@ export const VOCABULARY: readonly VocabularyEntry[] = VOCABULARY_DATA;
 /** 7 preset sentences. None verified by a native speaker — see `verified`. */
 export const PHRASES: readonly Phrase[] = PHRASES_DATA;
 
-/** 32 dictionary entries: the 26 letters plus 6 word signs. */
+/** 32 dictionary entries: the 26 letters plus word signs. */
 export const SIGNS: readonly SignDefinition[] = SIGNS_DATA;
 
 /**
  * Whether the camera can actually check this sign.
  *
- * The classifier was trained on the 26 fingerspelled letters and nothing else.
- * The word signs are taught but cannot be graded, and the UI must not offer a
- * "try it" affordance that silently never succeeds — the previous app did, and
- * it read as broken rather than as out of scope.
+ * Checks if the sign is in the static manual alphabet (A-Z) or in the
+ * verified temporal sign vocabulary (boy, bye, close, dad, drink, finish).
  */
 export function isRecognizable(sign: SignDefinition): boolean {
-  return sign.category === 'Alphabet';
+  if (sign.category === 'Alphabet') return true;
+  const lowerId = sign.id.toLowerCase();
+  return (TEMPORAL_LABELS as readonly string[]).includes(lowerId);
 }
 
 /**
@@ -47,7 +48,7 @@ export function isRecognizable(sign: SignDefinition): boolean {
  * Only the alphabet was illustrated (29 PNGs covering A–Z plus del/space).
  */
 export function illustrationName(sign: SignDefinition): string | null {
-  return isRecognizable(sign) ? `sign_${sign.id.toLowerCase()}` : null;
+  return sign.category === 'Alphabet' ? `sign_${sign.id.toLowerCase()}` : null;
 }
 
 const BY_LABEL = new Map(VOCABULARY.map((e) => [e.label, e]));

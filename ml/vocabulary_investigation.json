@@ -1,0 +1,371 @@
+{
+  "total_classes": 40,
+  "available_classes_count": 6,
+  "missing_classes_count": 34,
+  "available_classes": [
+    "bye",
+    "drink",
+    "dad",
+    "boy",
+    "finish",
+    "close"
+  ],
+  "missing_classes": [
+    "hello",
+    "thankyou",
+    "please",
+    "yes",
+    "no",
+    "water",
+    "food",
+    "milk",
+    "hungry",
+    "thirsty",
+    "potty",
+    "snack",
+    "sick",
+    "hot",
+    "happy",
+    "sad",
+    "mad",
+    "sleepy",
+    "sleep",
+    "wait",
+    "mom",
+    "man",
+    "girl",
+    "person",
+    "home",
+    "store",
+    "go",
+    "open",
+    "look",
+    "listen",
+    "now",
+    "later",
+    "morning",
+    "night"
+  ],
+  "details": [
+    {
+      "sign": "hello",
+      "available_on_disk": false,
+      "samples_on_disk": 0,
+      "participants_on_disk": 0,
+      "total_in_gislr": 390,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "bye",
+      "available_on_disk": true,
+      "samples_on_disk": 96,
+      "participants_on_disk": 21,
+      "total_in_gislr": 402,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "thankyou",
+      "available_on_disk": false,
+      "samples_on_disk": 0,
+      "participants_on_disk": 0,
+      "total_in_gislr": 357,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "please",
+      "available_on_disk": false,
+      "samples_on_disk": 0,
+      "participants_on_disk": 0,
+      "total_in_gislr": 384,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "yes",
+      "available_on_disk": false,
+      "samples_on_disk": 0,
+      "participants_on_disk": 0,
+      "total_in_gislr": 386,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "no",
+      "available_on_disk": false,
+      "samples_on_disk": 0,
+      "participants_on_disk": 0,
+      "total_in_gislr": 370,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "water",
+      "available_on_disk": false,
+      "samples_on_disk": 0,
+      "participants_on_disk": 0,
+      "total_in_gislr": 384,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "food",
+      "available_on_disk": false,
+      "samples_on_disk": 0,
+      "participants_on_disk": 0,
+      "total_in_gislr": 392,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "drink",
+      "available_on_disk": true,
+      "samples_on_disk": 98,
+      "participants_on_disk": 21,
+      "total_in_gislr": 400,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "milk",
+      "available_on_disk": false,
+      "samples_on_disk": 0,
+      "participants_on_disk": 0,
+      "total_in_gislr": 377,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "hungry",
+      "available_on_disk": false,
+      "samples_on_disk": 0,
+      "participants_on_disk": 0,
+      "total_in_gislr": 385,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "thirsty",
+      "available_on_disk": false,
+      "samples_on_disk": 0,
+      "participants_on_disk": 0,
+      "total_in_gislr": 360,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "potty",
+      "available_on_disk": false,
+      "samples_on_disk": 0,
+      "participants_on_disk": 0,
+      "total_in_gislr": 351,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "snack",
+      "available_on_disk": false,
+      "samples_on_disk": 0,
+      "participants_on_disk": 0,
+      "total_in_gislr": 381,
+      "total_participants_gislr": 20
+    },
+    {
+      "sign": "sick",
+      "available_on_disk": false,
+      "samples_on_disk": 0,
+      "participants_on_disk": 0,
+      "total_in_gislr": 380,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "hot",
+      "available_on_disk": false,
+      "samples_on_disk": 0,
+      "participants_on_disk": 0,
+      "total_in_gislr": 383,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "happy",
+      "available_on_disk": false,
+      "samples_on_disk": 0,
+      "participants_on_disk": 0,
+      "total_in_gislr": 379,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "sad",
+      "available_on_disk": false,
+      "samples_on_disk": 0,
+      "participants_on_disk": 0,
+      "total_in_gislr": 391,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "mad",
+      "available_on_disk": false,
+      "samples_on_disk": 0,
+      "participants_on_disk": 0,
+      "total_in_gislr": 392,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "sleepy",
+      "available_on_disk": false,
+      "samples_on_disk": 0,
+      "participants_on_disk": 0,
+      "total_in_gislr": 403,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "sleep",
+      "available_on_disk": false,
+      "samples_on_disk": 0,
+      "participants_on_disk": 0,
+      "total_in_gislr": 380,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "wait",
+      "available_on_disk": false,
+      "samples_on_disk": 0,
+      "participants_on_disk": 0,
+      "total_in_gislr": 346,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "mom",
+      "available_on_disk": false,
+      "samples_on_disk": 0,
+      "participants_on_disk": 0,
+      "total_in_gislr": 395,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "dad",
+      "available_on_disk": true,
+      "samples_on_disk": 95,
+      "participants_on_disk": 21,
+      "total_in_gislr": 378,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "man",
+      "available_on_disk": false,
+      "samples_on_disk": 0,
+      "participants_on_disk": 0,
+      "total_in_gislr": 392,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "girl",
+      "available_on_disk": false,
+      "samples_on_disk": 0,
+      "participants_on_disk": 0,
+      "total_in_gislr": 378,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "boy",
+      "available_on_disk": true,
+      "samples_on_disk": 93,
+      "participants_on_disk": 21,
+      "total_in_gislr": 382,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "person",
+      "available_on_disk": false,
+      "samples_on_disk": 0,
+      "participants_on_disk": 0,
+      "total_in_gislr": 312,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "home",
+      "available_on_disk": false,
+      "samples_on_disk": 0,
+      "participants_on_disk": 0,
+      "total_in_gislr": 395,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "store",
+      "available_on_disk": false,
+      "samples_on_disk": 0,
+      "participants_on_disk": 0,
+      "total_in_gislr": 374,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "go",
+      "available_on_disk": false,
+      "samples_on_disk": 0,
+      "participants_on_disk": 0,
+      "total_in_gislr": 388,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "finish",
+      "available_on_disk": true,
+      "samples_on_disk": 70,
+      "participants_on_disk": 21,
+      "total_in_gislr": 388,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "open",
+      "available_on_disk": false,
+      "samples_on_disk": 0,
+      "participants_on_disk": 0,
+      "total_in_gislr": 354,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "close",
+      "available_on_disk": true,
+      "samples_on_disk": 96,
+      "participants_on_disk": 20,
+      "total_in_gislr": 374,
+      "total_participants_gislr": 20
+    },
+    {
+      "sign": "look",
+      "available_on_disk": false,
+      "samples_on_disk": 0,
+      "participants_on_disk": 0,
+      "total_in_gislr": 414,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "listen",
+      "available_on_disk": false,
+      "samples_on_disk": 0,
+      "participants_on_disk": 0,
+      "total_in_gislr": 415,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "now",
+      "available_on_disk": false,
+      "samples_on_disk": 0,
+      "participants_on_disk": 0,
+      "total_in_gislr": 369,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "later",
+      "available_on_disk": false,
+      "samples_on_disk": 0,
+      "participants_on_disk": 0,
+      "total_in_gislr": 377,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "morning",
+      "available_on_disk": false,
+      "samples_on_disk": 0,
+      "participants_on_disk": 0,
+      "total_in_gislr": 372,
+      "total_participants_gislr": 21
+    },
+    {
+      "sign": "night",
+      "available_on_disk": false,
+      "samples_on_disk": 0,
+      "participants_on_disk": 0,
+      "total_in_gislr": 336,
+      "total_participants_gislr": 21
+    }
+  ]
+}

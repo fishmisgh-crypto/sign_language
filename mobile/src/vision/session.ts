@@ -1,13 +1,7 @@
 /**
  * The conversation loop, with no buttons in it.
  *
- * You cannot press a button while you are signing — your hands are busy. So
- * nothing here waits for a tap: letters land when they are confident, a dropped
- * hand ends the word, the word is spoken aloud, and a longer pause clears the
- * line for the next thing you want to say.
- *
- * All of that is plain TypeScript driven by frame timestamps, so the entire
- * interaction can be tested without a camera, a speaker, or a device.
+ * Supports both static fingerspelling letter gate and real-time temporal sign recognition.
  */
 import type { VocabularyEntry } from '../data/content.ts';
 import { SpellingBuffer } from '../text/spelling-buffer.ts';
@@ -15,16 +9,13 @@ import { matchTail, suggest } from '../text/translator.ts';
 import type { Match } from '../text/translator.ts';
 import { LetterGate } from './letter-gate.ts';
 import type { GateConfig, GateDecision } from './letter-gate.ts';
+import { TemporalGate } from './temporal-gate.ts';
 import type { Prediction, Recognizer } from './recognizer.ts';
 
 export type SessionConfig = {
   /**
    * How long the hand must be out of view before the word counts as finished
    * and is spoken.
-   *
-   * Comfortably longer than the gap between two letters: a hand leaves the
-   * frame for a few hundred milliseconds between handshapes, and speaking on
-   * that would cut every word into pieces.
    */
   wordPauseMs: number;
   /** How long before the line clears itself, ready for a new sentence. */
@@ -38,9 +29,9 @@ export const DEFAULT_SESSION_CONFIG: SessionConfig = {
 
 /** A finished word, ready to be spoken. */
 export type Utterance = {
-  /** As spelled, e.g. "WATER". */
+  /** As spelled, e.g. "WATER" or dynamic word "DRINK". */
   text: string;
-  /** The translation, when the word is one of the 40. */
+  /** The translation, when the word is in the dictionary. */
   match: Match | null;
 };
 
@@ -57,6 +48,8 @@ export type SessionState = {
   suggestions: VocabularyEntry[];
   /** The most recent finished word. */
   lastUtterance: Utterance | null;
+  /** Raw 21 landmarks when available for skeleton rendering. */
+  rawLandmarks: Array<{ x: number; y: number; z?: number }> | null;
   running: boolean;
 };
 
@@ -71,6 +64,7 @@ export const IDLE_SESSION_STATE: SessionState = {
   match: null,
   suggestions: [],
   lastUtterance: null,
+  rawLandmarks: null,
   running: false,
 };
 
@@ -78,6 +72,7 @@ export class RecognitionSession {
   private readonly recognizer: Recognizer;
   private readonly config: SessionConfig;
   private readonly gate: LetterGate;
+  private readonly temporalGate = new TemporalGate();
   private readonly buffer = new SpellingBuffer();
 
   private readonly listeners = new Set<SessionListener>();
@@ -86,6 +81,7 @@ export class RecognitionSession {
   private unsubscribe: (() => void) | null = null;
   private decision: GateDecision = { kind: 'idle' };
   private lastUtterance: Utterance | null = null;
+  private rawLandmarks: Array<{ x: number; y: number; z?: number }> | null = null;
   private running = false;
 
   /** When the line last changed. Drives both the speak and the clear pause. */
@@ -110,6 +106,7 @@ export class RecognitionSession {
       match: matchTail(this.buffer.text),
       suggestions: suggest(currentWord),
       lastUtterance: this.lastUtterance,
+      rawLandmarks: this.rawLandmarks,
       running: this.running,
     };
   }
@@ -143,10 +140,10 @@ export class RecognitionSession {
     await this.recognizer.stop();
     this.unsubscribe?.();
     this.unsubscribe = null;
-    // The gate holds timing state; leaving it primed across a stop would let a
-    // stale refractory window swallow the first letter of the next session.
     this.gate.reset();
+    this.temporalGate.reset();
     this.decision = { kind: 'idle' };
+    this.rawLandmarks = null;
     this.running = false;
     this.publish();
   }
@@ -155,7 +152,9 @@ export class RecognitionSession {
   clear(): void {
     this.buffer.clear();
     this.gate.reset();
+    this.temporalGate.reset();
     this.decision = { kind: 'idle' };
+    this.rawLandmarks = null;
     this.lastUtterance = null;
     this.publish();
   }
@@ -168,10 +167,6 @@ export class RecognitionSession {
 
   /**
    * Accept the letter on screen even though the gate would not.
-   *
-   * The escape hatch for J and Z, which are drawn in the air and can never be
-   * committed from a still frame, and for the letters the model reads worst.
-   * Without it those letters are simply unspellable.
    */
   acceptUnsure(): void {
     if (this.decision.kind !== 'unsure') return;
@@ -183,16 +178,56 @@ export class RecognitionSession {
   private handle(prediction: Prediction): void {
     const hand = prediction.hand;
     const previous = this.decision;
+    this.rawLandmarks = hand?.rawLandmarks ?? null;
+
+    if (hand !== null) {
+      this.lastActivityMs = prediction.timestampMs;
+
+      // 1. Evaluate temporal sequence if dynamic motion is active
+      if (hand.temporalProbabilities) {
+        const temporalDecision = this.temporalGate.process(
+          hand.temporalProbabilities,
+          prediction.timestampMs,
+          hand.motionVelocity || 0,
+        );
+
+        if (temporalDecision.kind === 'commit') {
+          const word = temporalDecision.label.toUpperCase();
+          // Insert the whole word into the text buffer letter by letter
+          if (this.buffer.currentWord.length > 0) {
+            this.buffer.space();
+          }
+          for (let i = 0; i < word.length; i += 1) {
+            const ch = word[i] as import('./contract.generated.ts').Label;
+            this.buffer.accept(ch);
+          }
+          this.buffer.space();
+          const utterance: Utterance = { text: word, match: matchTail(word) };
+          this.lastUtterance = utterance;
+          for (const listener of this.utteranceListeners) listener(utterance);
+
+          // Dynamic sign commits produce an idle gate state (not a static letter commit)
+          this.decision = { kind: 'idle' };
+          this.gate.reset();
+          this.publish();
+          return;
+        }
+
+        if (temporalDecision.kind === 'analyzing') {
+          // Show the closest static label as a holding hint, or idle
+          this.decision = { kind: 'idle' };
+          this.publish();
+          return;
+        }
+      }
+    }
+
+    // 2. Static letter gate evaluation
     const next =
       hand === null
         ? this.gate.absent()
         : this.gate.push(hand.probabilities, prediction.timestampMs);
     this.decision = next;
-
-    // Any visible hand is activity, not just a committed letter. Measuring the
-    // pause from the last commit instead would cut a word in half whenever a
-    // letter took a while to settle — which is exactly when it is a hard one.
-    if (hand !== null) this.lastActivityMs = prediction.timestampMs;
 
     if (next.kind === 'commit') {
       this.buffer.accept(next.label);
@@ -206,7 +241,6 @@ export class RecognitionSession {
       return;
     }
 
-    // Otherwise, do not wake the UI thirty times a second over an empty frame.
     if (previous.kind === 'idle' && next.kind === 'idle') return;
     this.publish();
   }
@@ -217,11 +251,10 @@ export class RecognitionSession {
     const idleMs = nowMs - this.lastActivityMs;
 
     if (word.length === 0) {
-      // Nothing pending. After long enough, take the line down so the next
-      // sentence starts on a clean screen without anyone reaching for a button.
       if (this.buffer.text.length > 0 && idleMs >= this.config.clearPauseMs) {
         this.buffer.clear();
         this.gate.reset();
+        this.temporalGate.reset();
         this.lastUtterance = null;
         return true;
       }
@@ -232,7 +265,6 @@ export class RecognitionSession {
 
     const utterance: Utterance = { text: word, match: matchTail(word) };
     this.lastUtterance = utterance;
-    // Close the word so the next letters begin a new one.
     this.buffer.space();
     this.lastActivityMs = nowMs;
 

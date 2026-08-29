@@ -2,18 +2,14 @@ import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '../themed-text';
+import { Icon } from '../ui/icon';
 
 import { ETHIOPIC_FONT, MinTouchTarget, Radius, Spacing } from '@/constants/theme';
 import { PHRASES, type Phrase } from '@/data/content';
 import { useTheme } from '@/hooks/use-theme';
 
 /**
- * The sentences that are too important to spell out.
- *
- * Fingerspelling "I am Deaf, please write to me" is about forty handshapes and
- * a minute of a stranger's patience. These are one tap, and they live inside
- * Translate rather than in their own tab because that is where they are needed
- * — mid-conversation, not while browsing.
+ * Quick access phrase sheet for everyday interactions.
  */
 export function PhraseSheet({
   visible,
@@ -34,26 +30,23 @@ export function PhraseSheet({
         style={[
           styles.sheet,
           {
-            backgroundColor: theme.background,
+            backgroundColor: theme.surfacePrimary,
             borderColor: theme.border,
             paddingBottom: insets.bottom + Spacing.four,
           },
         ]}>
         <View style={[styles.grabber, { backgroundColor: theme.border }]} />
-        <ThemedText type="title">Phrases</ThemedText>
+        <View style={styles.sheetHeader}>
+          <ThemedText type="subtitle">Everyday Phrases</ThemedText>
+          <Pressable onPress={onClose} accessibilityLabel="Close phrasebook">
+            <Icon name="x" size={16} color={theme.textTertiary} />
+          </Pressable>
+        </View>
         <ThemedText type="small" themeColor="textSecondary">
-          Tap to speak it aloud and show it on screen.
+          Tap any phrase to translate and speak it aloud immediately.
         </ThemedText>
 
-        <View style={[styles.caveat, { borderColor: theme.warning }]}>
-          <ThemedText type="small" themeColor="warning">
-            {/* The flag travels with the data, so the UI cannot lose the
-                caveat while happily reusing the sentence. */}
-            These translations have not been checked by a native speaker.
-          </ThemedText>
-        </View>
-
-        <ScrollView contentContainerStyle={styles.list}>
+        <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
           {PHRASES.map((phrase) => (
             <Pressable
               key={phrase.id}
@@ -65,18 +58,23 @@ export function PhraseSheet({
               }}
               style={({ pressed }) => [
                 styles.row,
-                { backgroundColor: theme.backgroundElement, borderColor: theme.border },
+                { backgroundColor: theme.surfaceInteractive, borderColor: theme.border },
                 pressed && styles.pressed,
               ]}>
-              <ThemedText type="lead" style={styles.amharic} numberOfLines={2}>
-                {phrase.amharic}
-              </ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">
-                {phrase.english}
-              </ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">
-                {phrase.oromo}
-              </ThemedText>
+              <View style={styles.rowMain}>
+                <ThemedText type="lead" style={styles.amharic} numberOfLines={2}>
+                  {phrase.amharic}
+                </ThemedText>
+                <ThemedText type="default" style={{ fontWeight: '600' }}>
+                  {phrase.english}
+                </ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {phrase.oromo}
+                </ThemedText>
+              </View>
+              <View style={[styles.speakIconWrap, { backgroundColor: `${theme.brand}22` }]}>
+                <Icon name="volume-2" size={14} color={theme.brand} />
+              </View>
             </Pressable>
           ))}
         </ScrollView>
@@ -102,33 +100,46 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
   },
   grabber: {
-    width: 40,
+    width: 36,
     height: 4,
     borderRadius: Radius.pill,
     alignSelf: 'center',
-    marginBottom: Spacing.two,
+    marginBottom: Spacing.one,
   },
-  caveat: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: Radius.md,
-    padding: Spacing.twoHalf,
-    marginTop: Spacing.two,
+  sheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   list: {
     gap: Spacing.two,
-    paddingTop: Spacing.three,
+    paddingTop: Spacing.two,
   },
   row: {
     minHeight: MinTouchTarget,
     borderRadius: Radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
     padding: Spacing.three,
-    gap: Spacing.half,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.two,
+  },
+  rowMain: {
+    flex: 1,
+    gap: 3,
+  },
+  speakIconWrap: {
+    width: 32,
+    height: 32,
+    borderRadius: Radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   amharic: {
     fontFamily: ETHIOPIC_FONT,
   },
   pressed: {
-    opacity: 0.7,
+    opacity: 0.75,
   },
 });

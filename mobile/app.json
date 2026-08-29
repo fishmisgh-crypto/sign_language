@@ -1,24 +1,32 @@
 {
   "expo": {
-    "name": "ESLT",
-    "slug": "eslt",
+    "name": "HandSign",
+    "slug": "handsign",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "eslt",
+    "scheme": "handsign",
     "userInterfaceStyle": "dark",
     "ios": {
-      "icon": "./assets/images/icon.png"
+      "icon": "./assets/images/icon.png",
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "HandSign uses your device camera for real-time, on-device sign language recognition."
+      }
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#0C3044",
+        "backgroundColor": "#080C14",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.anonymous.eslt"
+      "package": "com.handsign.app",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.VIBRATE"
+      ]
     },
     "web": {
       "output": "static",
@@ -29,9 +37,31 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#0C3044",
+          "backgroundColor": "#080C14",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 160
+        }
+      ],
+      [
+        "react-native-vision-camera",
+        {
+          "cameraPermission": "HandSign uses your device camera for real-time, on-device sign language recognition.",
+          "enableFrameProcessor": true,
+          "disableFrameProcessorDuringRecording": false
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 24,
+            "compileSdkVersion": 35,
+            "targetSdkVersion": 35,
+            "newArchEnabled": true
+          },
+          "ios": {
+            "newArchEnabled": true
+          }
         }
       ]
     ],

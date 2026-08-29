@@ -1,6 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '../themed-text';
+import { Icon } from '../ui/icon';
 
 import { ETHIOPIC_FONT, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -9,13 +10,11 @@ import { LANGUAGE_NAMES } from '@/speech/policy';
 import type { SessionState } from '@/vision/session';
 
 /**
- * The output panel, and the reason the type here is so much larger than a
- * normal app's: this is read by the *other* person, across a table, at an
- * angle, once. It gets the whole bottom of the screen.
+ * The translation output panel.
  *
- * Amharic leads when there is a translation, because that is what the listener
- * needs; the spelled letters stay visible above it so the signer can see which
- * letter the model got wrong.
+ * Sits at the bottom of the screen with elevated surface background,
+ * presenting high-contrast trilingual output:
+ * Amharic (Fidel script), Afaan Oromo, and English.
  */
 export function LiveLine({
   state,
@@ -23,9 +22,7 @@ export function LiveLine({
   voiceUnavailable,
 }: {
   state: SessionState;
-  /** What was last actually said out loud, if anything. */
   spoken: SpeechPlan | null;
-  /** True when the device has no voice at all. */
   voiceUnavailable: boolean;
 }) {
   const theme = useTheme();
@@ -36,7 +33,7 @@ export function LiveLine({
     <View
       style={[
         styles.panel,
-        { backgroundColor: theme.background, borderColor: theme.border },
+        { backgroundColor: theme.surfacePrimary, borderColor: theme.border },
       ]}>
       <SpelledLine text={state.text} currentWord={state.currentWord} />
 
@@ -45,9 +42,11 @@ export function LiveLine({
           <ThemedText type="display" style={styles.amharic} numberOfLines={2}>
             {entry.amharic}
           </ThemedText>
-          <ThemedText type="lead" themeColor="textSecondary">
-            {entry.transliteration}
-          </ThemedText>
+          {entry.transliteration ? (
+            <ThemedText type="lead" themeColor="textSecondary">
+              {entry.transliteration}
+            </ThemedText>
+          ) : null}
           <View style={[styles.divider, { backgroundColor: theme.border }]} />
           <ThemedText type="lead">{entry.oromo}</ThemedText>
           <ThemedText type="default" themeColor="textSecondary">
@@ -58,11 +57,8 @@ export function LiveLine({
         <View style={styles.translation}>
           <ThemedText type="lead" themeColor="textSecondary">
             {hasText
-              ? // Honest, and specific about why. A guessed translation shown
-                // to someone who cannot read the source language is worse than
-                // no translation at all.
-                'Not one of the 40 words in the dictionary — spelled out only.'
-              : 'Spell a word. Drop your hand when you finish it.'}
+              ? 'Spelled out — not one of the 40 dictionary phrases.'
+              : 'Spell a word. Drop your hand when finished.'}
           </ThemedText>
         </View>
       )}
@@ -72,18 +68,17 @@ export function LiveLine({
   );
 }
 
-/** The letters as they land, with the word in progress picked out. */
 function SpelledLine({ text, currentWord }: { text: string; currentWord: string }) {
   const done = text.slice(0, text.length - currentWord.length);
 
   return (
     <View style={styles.spelled}>
-      <ThemedText type="label" themeColor="textSecondary">
-        Spelled
+      <ThemedText type="label" themeColor="textTertiary">
+        SPELLED BUFFER
       </ThemedText>
       <ThemedText type="subtitle" style={styles.spelledText} numberOfLines={2}>
         {text.length === 0 ? (
-          <ThemedText type="subtitle" themeColor="textSecondary" style={styles.spelledText}>
+          <ThemedText type="subtitle" themeColor="textTertiary" style={styles.spelledText}>
             —
           </ThemedText>
         ) : (
@@ -101,13 +96,6 @@ function SpelledLine({ text, currentWord }: { text: string; currentWord: string 
   );
 }
 
-/**
- * What actually came out of the speaker.
- *
- * Most phones have no Amharic voice, so the app often speaks English while the
- * screen shows Amharic. Saying which language was used turns a confusing
- * mismatch into an understood limitation.
- */
 function SpeechStatus({
   spoken,
   voiceUnavailable,
@@ -120,8 +108,9 @@ function SpeechStatus({
   if (voiceUnavailable) {
     return (
       <View style={styles.status}>
+        <Icon name="volume-x" size={13} color={theme.warning} />
         <ThemedText type="small" themeColor="warning">
-          This phone has no text-to-speech voice — text only.
+          No text-to-speech voice installed — text output only
         </ThemedText>
       </View>
     );
@@ -131,10 +120,10 @@ function SpeechStatus({
 
   return (
     <View style={styles.status}>
-      <View style={[styles.speakDot, { backgroundColor: theme.live }]} />
+      <Icon name="volume-2" size={13} color={spoken.substituted ? theme.warning : theme.live} />
       <ThemedText type="small" themeColor={spoken.substituted ? 'warning' : 'textSecondary'}>
         {spoken.substituted
-          ? `Spoken in ${LANGUAGE_NAMES[spoken.language]} — no Amharic voice on this phone`
+          ? `Spoken in ${LANGUAGE_NAMES[spoken.language]} (no Amharic voice on this phone)`
           : `Spoken in ${LANGUAGE_NAMES[spoken.language]}`}
       </ThemedText>
     </View>
@@ -153,7 +142,7 @@ const styles = StyleSheet.create({
     gap: Spacing.half,
   },
   spelledText: {
-    letterSpacing: 3,
+    letterSpacing: 2,
   },
   translation: {
     gap: Spacing.one,
@@ -163,16 +152,11 @@ const styles = StyleSheet.create({
   },
   divider: {
     height: StyleSheet.hairlineWidth,
-    marginVertical: Spacing.two,
+    marginVertical: Spacing.one,
   },
   status: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
-  },
-  speakDot: {
-    width: 6,
-    height: 6,
-    borderRadius: Radius.pill,
   },
 });

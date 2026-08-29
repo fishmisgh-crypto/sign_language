@@ -1,0 +1,183 @@
+{
+  "selected_architecture": "1D_Temporal_CNN",
+  "timesteps": 32,
+  "features": 126,
+  "classes": [
+    "boy",
+    "bye",
+    "close",
+    "dad",
+    "drink",
+    "finish"
+  ],
+  "val_accuracy": 0.7877094745635986,
+  "macro_f1": 0.7888467064056508,
+  "per_class_recall": {
+    "boy": 0.7666666666666667,
+    "bye": 0.71875,
+    "close": 0.875,
+    "dad": 0.7419354838709677,
+    "drink": 0.84375,
+    "finish": 0.7727272727272727
+  },
+  "per_class_precision": {
+    "boy": 0.9583333333333334,
+    "bye": 0.6216216216216216,
+    "close": 0.8,
+    "dad": 0.92,
+    "drink": 0.7941176470588235,
+    "finish": 0.7083333333333334
+  },
+  "per_class_f1": {
+    "boy": 0.8518518518518519,
+    "bye": 0.6666666666666666,
+    "close": 0.835820895522388,
+    "dad": 0.8214285714285714,
+    "drink": 0.8181818181818182,
+    "finish": 0.7391304347826086
+  },
+  "confusion_matrix": {
+    "boy": {
+      "boy": 23,
+      "bye": 3,
+      "close": 1,
+      "dad": 0,
+      "drink": 3,
+      "finish": 0
+    },
+    "bye": {
+      "boy": 0,
+      "bye": 23,
+      "close": 2,
+      "dad": 1,
+      "drink": 1,
+      "finish": 5
+    },
+    "close": {
+      "boy": 0,
+      "bye": 1,
+      "close": 28,
+      "dad": 1,
+      "drink": 0,
+      "finish": 2
+    },
+    "dad": {
+      "boy": 0,
+      "bye": 3,
+      "close": 2,
+      "dad": 23,
+      "drink": 3,
+      "finish": 0
+    },
+    "drink": {
+      "boy": 1,
+      "bye": 3,
+      "close": 1,
+      "dad": 0,
+      "drink": 27,
+      "finish": 0
+    },
+    "finish": {
+      "boy": 0,
+      "bye": 4,
+      "close": 1,
+      "dad": 0,
+      "drink": 0,
+      "finish": 17
+    }
+  },
+  "kinematics": {
+    "boy": {
+      "mean_velocity": 0.020093671356039816,
+      "peak_velocity": 0.06863491461731147,
+      "motion_type": "dynamic"
+    },
+    "drink": {
+      "mean_velocity": 0.017849541985327642,
+      "peak_velocity": 0.07110550221124169,
+      "motion_type": "dynamic"
+    },
+    "finish": {
+      "mean_velocity": 0.01690200775874826,
+      "peak_velocity": 0.06427683691963172,
+      "motion_type": "dynamic"
+    },
+    "close": {
+      "mean_velocity": 0.02064223581058241,
+      "peak_velocity": 0.07113767189486166,
+      "motion_type": "dynamic"
+    },
+    "dad": {
+      "mean_velocity": 0.027324498525107346,
+      "peak_velocity": 0.0879576550552202,
+      "motion_type": "dynamic"
+    },
+    "bye": {
+      "mean_velocity": 0.018157163963287887,
+      "peak_velocity": 0.06341022239021919,
+      "motion_type": "dynamic"
+    }
+  },
+  "window_experiment": {
+    "T=16": {
+      "val_accuracy": 0.7597765326499939,
+      "val_loss": 0.8557937741279602
+    },
+    "T=24": {
+      "val_accuracy": 0.748603343963623,
+      "val_loss": 0.8160905838012695
+    },
+    "T=32": {
+      "val_accuracy": 0.7597765326499939,
+      "val_loss": 0.9271368384361267
+    }
+  },
+  "architecture_benchmark": {
+    "1D_Temporal_CNN": {
+      "val_accuracy": 0.7877094745635986,
+      "val_loss": 0.9653664827346802,
+      "params": 40534,
+      "training_time_sec": 20.99875545501709
+    },
+    "Deep_Separable_CNN": {
+      "val_accuracy": 0.7597765326499939,
+      "val_loss": 0.9379434585571289,
+      "params": 57014,
+      "training_time_sec": 20.78622031211853
+    },
+    "Temporal_GRU": {
+      "val_accuracy": 0.7597765326499939,
+      "val_loss": 1.1528085470199585,
+      "params": 27110,
+      "training_time_sec": 25.483840942382812
+    }
+  },
+  "train_samples": 369,
+  "val_samples": 179,
+  "train_participants": [
+    "16069",
+    "18796",
+    "2044",
+    "22343",
+    "25571",
+    "26734",
+    "27610",
+    "29302",
+    "30680",
+    "34503",
+    "37055",
+    "53618",
+    "55372",
+    "61333"
+  ],
+  "val_participants": [
+    "28656",
+    "32319",
+    "36257",
+    "37779",
+    "4718",
+    "49445",
+    "62590"
+  ],
+  "parameters": 40534
+}

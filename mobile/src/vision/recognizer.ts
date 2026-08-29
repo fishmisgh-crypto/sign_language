@@ -1,29 +1,31 @@
 /**
  * The seam between the camera pipeline and everything above it.
  *
- * The UI is built and tested against this interface, so the whole app can be
- * exercised without a device — and so a better model can replace the current
- * one without touching a screen. The real implementation arrives with the
- * native build; until then `createRecognizer` throws rather than quietly
- * handing back the mock.
+ * Supports both static handshape alphabet classification and real-time
+ * temporal sequence sign recognition.
  */
+import { Platform } from 'react-native';
 import type { Handedness } from './landmarks.ts';
+import { MediaPipeWebRecognizer } from './mediapipe-web-recognizer.ts';
+import { AndroidNativeRecognizer, iOSNativeRecognizer } from './android-native-recognizer.ts';
 
 /** A hand the pipeline found and classified. */
 export type HandObservation = {
-  /** Softmax over the 28 labels, in contract order. */
+  /** Softmax over the 28 static alphabet labels, in contract order. */
   probabilities: Float32Array;
+  /** Softmax over the 6 temporal dynamic sign labels (optional when motion detected). */
+  temporalProbabilities?: Float32Array;
+  /** Current motion mode (static vs dynamic movement). */
+  motionMode?: 'static' | 'dynamic';
+  /** Normalized landmark displacement velocity. */
+  motionVelocity?: number;
   handedness: Handedness;
+  /** Raw 21 landmarks for rendering skeleton overlays. */
+  rawLandmarks?: Array<{ x: number; y: number; z?: number }>;
 };
 
 /**
  * One camera frame.
- *
- * The timestamp is on the frame rather than on the hand, because the frames
- * with **no** hand are the ones that carry the most meaning: dropping your hand
- * is how a signer ends a word, and that pause is what lets the app speak
- * without anyone touching a button. A shape that could not represent "no hand,
- * at this moment" would make hands-free operation impossible.
  */
 export type Prediction = {
   /** Monotonic milliseconds, from the frame, not from a wall clock. */
@@ -55,9 +57,6 @@ export abstract class BaseRecognizer implements Recognizer {
 
   private listeners = new Set<PredictionListener>();
 
-  abstract start(): Promise<void>;
-  abstract stop(): Promise<void>;
-
   onPrediction(listener: PredictionListener): () => void {
     this.listeners.add(listener);
     return () => {
@@ -66,8 +65,13 @@ export abstract class BaseRecognizer implements Recognizer {
   }
 
   protected emit(prediction: Prediction): void {
-    for (const listener of this.listeners) listener(prediction);
+    for (const listener of this.listeners) {
+      listener(prediction);
+    }
   }
+
+  abstract start(): Promise<void>;
+  abstract stop(): Promise<void>;
 }
 
 export class RecognizerUnavailableError extends Error {
@@ -78,15 +82,33 @@ export class RecognizerUnavailableError extends Error {
 }
 
 /**
- * The production recognizer.
+ * Produce the production recognizer for this platform, or throw.
  *
- * Not implemented until the TFLite pipeline lands. It throws so a missing
- * pipeline is a visible failure with a real message, never a screen that looks
- * like it is working.
+ * Platform selection logic:
+ * - Web: Use MediaPipe Hands JavaScript API (browser-based)
+ * - Android: Use MediaPipe Tasks Vision native detector
+ * - iOS: Use MediaPipe Tasks Vision native detector
  */
-export function createRecognizer(_facing: CameraFacing = 'front'): Recognizer {
+export function createRecognizer(facing: CameraFacing = 'front'): Recognizer {
+  // Native platforms take priority
+  if (Platform.OS === 'android') {
+    return new AndroidNativeRecognizer(facing);
+  }
+
+  if (Platform.OS === 'ios') {
+    return new iOSNativeRecognizer(facing);
+  }
+
+  // Fall back to web
+  if (
+    typeof window !== 'undefined' &&
+    typeof navigator !== 'undefined' &&
+    typeof navigator.mediaDevices?.getUserMedia === 'function'
+  ) {
+    return new MediaPipeWebRecognizer(facing);
+  }
+
   throw new RecognizerUnavailableError(
-    'Live reading needs the native build. The camera pipeline is not in this ' +
-      'build yet.',
+    'Camera is not supported in this environment.',
   );
 }
