@@ -1,0 +1,58 @@
+[
+  {
+    "id": "deaf_id",
+    "english": "I am Deaf. I use sign language. Please write to me.",
+    "amharic": "መስማት የተሳነኝ ነኝ። በምልክት ቋንቋ እጠቀማለሁ። እባክዎ ይጻፉልኝ።",
+    "oromo": "Ani nama gurri hin dhageenye. Afaan mallattoo nan fayyadama. Maaloo naaf barreessi.",
+    "category": "Essential",
+    "verified": false
+  },
+  {
+    "id": "write_down",
+    "english": "Please write it down.",
+    "amharic": "እባክዎ ይጻፉት።",
+    "oromo": "Maaloo barreessi.",
+    "category": "Essential",
+    "verified": false
+  },
+  {
+    "id": "need_help",
+    "english": "I need help.",
+    "amharic": "እርዳታ እፈልጋለሁ።",
+    "oromo": "Gargaarsa nan barbaada.",
+    "category": "Essential",
+    "verified": false
+  },
+  {
+    "id": "how_much",
+    "english": "How much is this?",
+    "amharic": "ይህ ስንት ነው?",
+    "oromo": "Kun meeqa?",
+    "category": "Everyday",
+    "verified": false
+  },
+  {
+    "id": "repeat",
+    "english": "Please repeat that.",
+    "amharic": "እባክዎ ይድገሙት።",
+    "oromo": "Maaloo irra deebi'i.",
+    "category": "Everyday",
+    "verified": false
+  },
+  {
+    "id": "bathroom",
+    "english": "Where is the bathroom?",
+    "amharic": "መጸዳጃ ቤት የት ነው?",
+    "oromo": "Manni fincaanii eessa?",
+    "category": "Everyday",
+    "verified": false
+  },
+  {
+    "id": "thank_you",
+    "english": "Thank you.",
+    "amharic": "አመሰግናለሁ።",
+    "oromo": "Galatoomi.",
+    "category": "Everyday",
+    "verified": false
+  }
+]

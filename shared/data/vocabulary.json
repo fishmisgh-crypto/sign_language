@@ -1,0 +1,322 @@
+[
+  {
+    "label": "hello",
+    "english": "hello",
+    "amharic": "ሰላም",
+    "transliteration": "selam",
+    "oromo": "Akkam",
+    "note": "Also means peace; the standard greeting."
+  },
+  {
+    "label": "bye",
+    "english": "bye",
+    "amharic": "ደህና ሁን",
+    "transliteration": "dehna hun",
+    "oromo": "Nagaatti",
+    "note": "Addresses a man. ደህና ሁኚ (woman) / ደህና ይሁኑ (polite). ቻው may read more naturally."
+  },
+  {
+    "label": "thankyou",
+    "english": "thank you",
+    "amharic": "አመሰግናለሁ",
+    "transliteration": "ameseginalehu",
+    "oromo": "Galatoomi",
+    "note": null
+  },
+  {
+    "label": "please",
+    "english": "please",
+    "amharic": "እባክዎ",
+    "transliteration": "ebakwo",
+    "oromo": "Maaloo",
+    "note": "Polite and ungendered. Gendered alternatives እባክህ (to a man), እባክሽ (to a woman); the app cannot know the addressee."
+  },
+  {
+    "label": "yes",
+    "english": "yes",
+    "amharic": "አዎ",
+    "transliteration": "awo",
+    "oromo": "Eeyyee",
+    "note": null
+  },
+  {
+    "label": "no",
+    "english": "no",
+    "amharic": "አይ",
+    "transliteration": "ay",
+    "oromo": "Lakki",
+    "note": "Changed from አይደለም, which reads closer to (it is not) than a bare refusal. አይሆንም is a third option."
+  },
+  {
+    "label": "water",
+    "english": "water",
+    "amharic": "ውሃ",
+    "transliteration": "wuha",
+    "oromo": "Bishaan",
+    "note": null
+  },
+  {
+    "label": "food",
+    "english": "food",
+    "amharic": "ምግብ",
+    "transliteration": "migib",
+    "oromo": "Nyaata",
+    "note": null
+  },
+  {
+    "label": "drink",
+    "english": "drink",
+    "amharic": "መጠጣት",
+    "transliteration": "met'et'at",
+    "oromo": "Dhuguu",
+    "note": "Infinitive, per the Checkpoint 2 decision that all action words are infinitives and therefore ungendered."
+  },
+  {
+    "label": "milk",
+    "english": "milk",
+    "amharic": "ወተት",
+    "transliteration": "wetet",
+    "oromo": "Aannan",
+    "note": null
+  },
+  {
+    "label": "hungry",
+    "english": "hungry",
+    "amharic": "ራበኝ",
+    "transliteration": "rabegn",
+    "oromo": "Na beela'e",
+    "note": "Statement form: I am hungry, not the noun ረሃብ."
+  },
+  {
+    "label": "thirsty",
+    "english": "thirsty",
+    "amharic": "ጠማኝ",
+    "transliteration": "t'emagn",
+    "oromo": "Dheebuun na qabe",
+    "note": "Statement form: I am thirsty."
+  },
+  {
+    "label": "potty",
+    "english": "bathroom",
+    "amharic": "ሽንት ቤት",
+    "transliteration": "shint bet",
+    "oromo": "Mana fincaanii",
+    "note": null
+  },
+  {
+    "label": "snack",
+    "english": "snack",
+    "amharic": "መክሰስ",
+    "transliteration": "mekses",
+    "oromo": "Nyaata xiqqaa",
+    "note": "Plausible but unverified."
+  },
+  {
+    "label": "sick",
+    "english": "sick",
+    "amharic": "አሞኛል",
+    "transliteration": "amognal",
+    "oromo": "Nan dhukkubsadhe",
+    "note": "Statement form: I feel ill."
+  },
+  {
+    "label": "hot",
+    "english": "hot",
+    "amharic": "ሞቃት",
+    "transliteration": "moqat",
+    "oromo": "Ho'aa",
+    "note": "Adjective. ሞቀኝ (I feel hot) fits better if the sign is about the speaker."
+  },
+  {
+    "label": "happy",
+    "english": "happy",
+    "amharic": "ደስ ብሎኛል",
+    "transliteration": "des blognal",
+    "oromo": "Gammadeera",
+    "note": null
+  },
+  {
+    "label": "sad",
+    "english": "sad",
+    "amharic": "አዝኛለሁ",
+    "transliteration": "aznyalehu",
+    "oromo": "Gaddeera",
+    "note": null
+  },
+  {
+    "label": "mad",
+    "english": "mad",
+    "amharic": "ተናድጃለሁ",
+    "transliteration": "tenadjalehu",
+    "oromo": "Aareera",
+    "note": "Plausible but unverified."
+  },
+  {
+    "label": "sleepy",
+    "english": "sleepy",
+    "amharic": "እንቅልፌ መጣ",
+    "transliteration": "inqilfe met'a",
+    "oromo": "Hirriba na qabe",
+    "note": "Literal: my sleep has come. Least certain entry in this table."
+  },
+  {
+    "label": "sleep",
+    "english": "sleep",
+    "amharic": "መተኛት",
+    "transliteration": "metegnat",
+    "oromo": "Rafuu",
+    "note": "Infinitive, per the Checkpoint 2 decision that all action words are infinitives and therefore ungendered."
+  },
+  {
+    "label": "wait",
+    "english": "wait",
+    "amharic": "መቆየት",
+    "transliteration": "meqoyet",
+    "oromo": "Eeguu",
+    "note": "Infinitive, per the Checkpoint 2 decision that all action words are infinitives and therefore ungendered."
+  },
+  {
+    "label": "mom",
+    "english": "mom",
+    "amharic": "እናት",
+    "transliteration": "enat",
+    "oromo": "Haadha",
+    "note": null
+  },
+  {
+    "label": "dad",
+    "english": "dad",
+    "amharic": "አባት",
+    "transliteration": "abat",
+    "oromo": "Abbaa",
+    "note": null
+  },
+  {
+    "label": "man",
+    "english": "man",
+    "amharic": "ወንድ",
+    "transliteration": "wend",
+    "oromo": "Dhiira",
+    "note": null
+  },
+  {
+    "label": "girl",
+    "english": "girl",
+    "amharic": "ሴት ልጅ",
+    "transliteration": "set lij",
+    "oromo": "Intala",
+    "note": null
+  },
+  {
+    "label": "boy",
+    "english": "boy",
+    "amharic": "ወንድ ልጅ",
+    "transliteration": "wend lij",
+    "oromo": "Mucaa dhiiraa",
+    "note": null
+  },
+  {
+    "label": "person",
+    "english": "person",
+    "amharic": "ሰው",
+    "transliteration": "sew",
+    "oromo": "Nama",
+    "note": null
+  },
+  {
+    "label": "home",
+    "english": "home",
+    "amharic": "ቤት",
+    "transliteration": "bet",
+    "oromo": "Mana",
+    "note": null
+  },
+  {
+    "label": "store",
+    "english": "store",
+    "amharic": "ሱቅ",
+    "transliteration": "suq",
+    "oromo": "Suuqii",
+    "note": null
+  },
+  {
+    "label": "go",
+    "english": "go",
+    "amharic": "መሄድ",
+    "transliteration": "mehed",
+    "oromo": "Deemuu",
+    "note": "Infinitive, per the Checkpoint 2 decision that all action words are infinitives and therefore ungendered."
+  },
+  {
+    "label": "finish",
+    "english": "finish",
+    "amharic": "መጨረስ",
+    "transliteration": "mecheres",
+    "oromo": "Xumuruu",
+    "note": "Infinitive, per the Checkpoint 2 decision that all action words are infinitives and therefore ungendered."
+  },
+  {
+    "label": "open",
+    "english": "open",
+    "amharic": "መክፈት",
+    "transliteration": "mekfet",
+    "oromo": "Banuu",
+    "note": "Infinitive, per the Checkpoint 2 decision that all action words are infinitives and therefore ungendered."
+  },
+  {
+    "label": "close",
+    "english": "close",
+    "amharic": "መዝጋት",
+    "transliteration": "mezgat",
+    "oromo": "Cufuu",
+    "note": "Infinitive, per the Checkpoint 2 decision that all action words are infinitives and therefore ungendered."
+  },
+  {
+    "label": "look",
+    "english": "look",
+    "amharic": "መመልከት",
+    "transliteration": "memelket",
+    "oromo": "Ilaaluu",
+    "note": "Infinitive, per the Checkpoint 2 decision that all action words are infinitives and therefore ungendered."
+  },
+  {
+    "label": "listen",
+    "english": "listen",
+    "amharic": "ማዳመጥ",
+    "transliteration": "madamet'",
+    "oromo": "Dhaggeeffachuu",
+    "note": "Infinitive, per the Checkpoint 2 decision that all action words are infinitives and therefore ungendered."
+  },
+  {
+    "label": "now",
+    "english": "now",
+    "amharic": "አሁን",
+    "transliteration": "ahun",
+    "oromo": "Amma",
+    "note": null
+  },
+  {
+    "label": "later",
+    "english": "later",
+    "amharic": "በኋላ",
+    "transliteration": "behwala",
+    "oromo": "Boodarra",
+    "note": null
+  },
+  {
+    "label": "morning",
+    "english": "morning",
+    "amharic": "ጠዋት",
+    "transliteration": "t'ewat",
+    "oromo": "Ganama",
+    "note": null
+  },
+  {
+    "label": "night",
+    "english": "night",
+    "amharic": "ሌሊት",
+    "transliteration": "lelit",
+    "oromo": "Halkan",
+    "note": null
+  }
+]

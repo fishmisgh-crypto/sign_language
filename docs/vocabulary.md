@@ -78,6 +78,38 @@ judgement, reason given in §3.
 
 ---
 
+## 2b. Afaan Oromo — added 2026-08-28
+
+The same 40 keys now carry an Afaan Oromo form, merged from `languages/oromo-data (1).js`. The
+key sets were verified identical across all three sources before merging (the Dart table, the
+Amharic map in `web/src/vocab.js`, and the Oromo file), so this was a clean join with no
+reconciliation.
+
+Two properties differ from Amharic and matter in the code:
+
+- **Qubee, not Ethiopic.** Afaan Oromo is written in Latin script, so it needs no bundled font
+  and no transliteration line. `validateTable()` asserts the *mirror* of the Amharic rule: any
+  Ethiopic codepoint in the Oromo column is rejected, because that is what an Amharic value
+  pasted into the wrong column looks like — and on a device without the bundled font it would
+  render as tofu and be blamed on the font rather than the data.
+- **Apostrophes are real characters.** `hungry` is `Na beela'e` and `hot` is `Ho'aa`. Both are
+  stored as double-quoted Dart strings, and `test/phrase_matcher_test.dart` pins them, because a
+  naive escape truncated both on the first merge attempt.
+
+### Verification status — read this before shipping
+
+**No Afaan Oromo entry has been reviewed by a native speaker.** Every entry carries
+`oromoVerified: false` in `lib/services/translation_service.dart`, and the flag exists so the UI
+can mark unverified output rather than presenting it as settled.
+
+This is the same honesty §1 already records for Amharic ("every string is written by a
+non-native speaker"), but Oromo is a step further back: Amharic at least has 8 entries
+*flagged* for review by someone who could reason about them, whereas the Oromo column has had
+no review pass at all. For any content used in a clinic or a transaction, the flag must gate
+display.
+
+---
+
 ## 3. Items flagged `check`, with the actual reason
 
 **Gender and politeness.** Amharic inflects for the addressee. The app cannot know who the

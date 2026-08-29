@@ -32,3 +32,10 @@ web/dist/
 # OS
 Thumbs.db
 desktop.ini
+
+# IDEs
+.idea/
+.vscode/
+
+# Python test cache
+.pytest_cache/

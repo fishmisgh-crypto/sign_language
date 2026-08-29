@@ -1,0 +1,482 @@
+library;
+
+/// One teachable sign.
+///
+/// Recovered from the earlier Kotlin build's `SignDictionaryData.kt`, which
+/// carried genuinely good human-written teaching content — a plain-language
+/// cue, a stepped breakdown, and the mistake people actually make — for 33
+/// signs. That was deleted in a rewrite; it is far too valuable to re-derive.
+class SignDefinition {
+  const SignDefinition({
+    required this.id,
+    required this.title,
+    required this.category,
+    required this.handshapeGroup,
+    required this.cue,
+    required this.breakdownSteps,
+    this.isMotionSign = false,
+    this.motionDescription,
+    this.commonMistake,
+    this.sampleWords = const <String>[],
+  });
+
+  final String id;
+  final String title;
+
+  /// "Alphabet", "Greetings", "Questions", "Everyday Words".
+  final String category;
+
+  /// Groups signs by the shape the hand makes, so a learner meets "Fist"
+  /// letters together rather than alphabetically. Handshape is what the eye
+  /// actually distinguishes.
+  final String handshapeGroup;
+
+  /// One line, in plain language.
+  final String cue;
+
+  final List<String> breakdownSteps;
+
+  /// Traced through the air, so a single camera frame cannot resolve it.
+  final bool isMotionSign;
+
+  final String? motionDescription;
+
+  /// The error people actually make. Naming it is worth more than another
+  /// instruction.
+  final String? commonMistake;
+
+  final List<String> sampleWords;
+
+  /// The bundled illustration, or null where none was generated.
+  ///
+  /// Only the 29 model classes have artwork. The word signs are taught by
+  /// text, which is honest: an illustration that does not exist should not be
+  /// faked with a placeholder.
+  String? get illustrationAsset {
+    if (category != 'Alphabet') return null;
+    return 'assets/signs/sign_${id.toLowerCase()}.png';
+  }
+
+  /// Whether the camera can check this sign. The recognizer knows the manual
+  /// alphabet only — the app deliberately teaches more than it can grade, and
+  /// must say which is which rather than implying it can check everything.
+  bool get isRecognizable => category == 'Alphabet';
+}
+
+/// The 33 signs the app can teach.
+const List<SignDefinition> kSignDictionary = <SignDefinition>[
+  SignDefinition(
+    id: 'A',
+    title: 'A',
+    category: 'Alphabet',
+    handshapeGroup: 'Fist',
+    cue: 'Fist closed, thumb rests upright against the side of the index finger.',
+    breakdownSteps: <String>[
+      '1. Make a firm fist with all four fingers curled tightly into your palm.',
+      '2. Keep your thumb straight along the outside edge of your index finger.',
+      '3. Hold your palm facing directly forward toward the viewer.',
+    ],
+    commonMistake: "Do not wrap thumb across the front of fingers (that is 'S').",
+  ),
+  SignDefinition(
+    id: 'B',
+    title: 'B',
+    category: 'Alphabet',
+    handshapeGroup: 'Flat Hand',
+    cue: 'Four fingers straight up together, thumb folded neatly across the palm.',
+    breakdownSteps: <String>[
+      '1. Hold four fingers upright and tightly joined together.',
+      '2. Fold your thumb flat across the palm.',
+      '3. Face palm outward at shoulder height.',
+    ],
+    commonMistake: 'Keep fingers together without spreading gaps.',
+  ),
+  SignDefinition(
+    id: 'C',
+    title: 'C',
+    category: 'Alphabet',
+    handshapeGroup: 'Open Hand',
+    cue: "Hand curved into a clear 'C' shape like holding a round cup.",
+    breakdownSteps: <String>[
+      '1. Curve all four fingers in a gentle arc.',
+      '2. Curve your thumb opposite to match the circle.',
+      '3. Turn wrist so the open cup shape is visible.',
+    ],
+    commonMistake: 'Avoid squeezing the gap too small.',
+  ),
+  SignDefinition(
+    id: 'D',
+    title: 'D',
+    category: 'Alphabet',
+    handshapeGroup: 'Index Finger',
+    cue: 'Index finger points straight up, middle finger and thumb form a round circle.',
+    breakdownSteps: <String>[
+      '1. Extend index finger straight upwards.',
+      '2. Touch the tip of your thumb to the tip of your middle finger.',
+      '3. Rest ring and little finger curled against the palm.',
+    ],
+    commonMistake: 'Index finger must stay vertical and steady.',
+  ),
+  SignDefinition(
+    id: 'E',
+    title: 'E',
+    category: 'Alphabet',
+    handshapeGroup: 'Fist',
+    cue: 'All finger tips curled down resting on top of the bent thumb.',
+    breakdownSteps: <String>[
+      '1. Bend all four fingertips tightly downward.',
+      '2. Tuck thumb horizontally beneath the fingertips.',
+      '3. Ensure the palm faces the viewer.',
+    ],
+    commonMistake: 'Make sure fingertips touch the top of the thumb edge.',
+  ),
+  SignDefinition(
+    id: 'F',
+    title: 'F',
+    category: 'Alphabet',
+    handshapeGroup: 'Index Finger',
+    cue: 'Tip of index touches tip of thumb, other three fingers fan upward.',
+    breakdownSteps: <String>[
+      "1. Join index finger and thumb tips in an 'O' ring.",
+      '2. Extend middle, ring, and pinky fingers upright and spread.',
+      '3. Hold palm facing outward.',
+    ],
+    commonMistake: "Do not confuse with 'D' (where index points up).",
+  ),
+  SignDefinition(
+    id: 'G',
+    title: 'G',
+    category: 'Alphabet',
+    handshapeGroup: 'Index Finger',
+    cue: 'Index finger and thumb extend parallel horizontally pointing sideways.',
+    breakdownSteps: <String>[
+      '1. Close middle, ring, and pinky fingers into palm.',
+      '2. Point index finger horizontally to the left (or side).',
+      '3. Keep thumb parallel to index with a 1-inch gap.',
+    ],
+    commonMistake: 'Keep fingers horizontal, not pointing up.',
+  ),
+  SignDefinition(
+    id: 'H',
+    title: 'H',
+    category: 'Alphabet',
+    handshapeGroup: 'Two Fingers',
+    cue: 'Index and middle fingers extended together pointing sideways horizontally.',
+    breakdownSteps: <String>[
+      '1. Extend index and middle fingers together side-by-side.',
+      '2. Tuck thumb across the ring finger.',
+      '3. Point both extended fingers horizontally.',
+    ],
+    commonMistake: 'Keep fingers joined, do not separate them.',
+  ),
+  SignDefinition(
+    id: 'I',
+    title: 'I',
+    category: 'Alphabet',
+    handshapeGroup: 'Fist',
+    cue: 'Pinky finger points straight up, fist closed, thumb over curled fingers.',
+    breakdownSteps: <String>[
+      '1. Make a fist with index, middle, and ring fingers.',
+      '2. Extend only your pinky finger straight upright.',
+      '3. Cross thumb over the front of folded fingers.',
+    ],
+    commonMistake: 'Ensure only the pinky is extended.',
+  ),
+  SignDefinition(
+    id: 'J',
+    title: 'J',
+    category: 'Alphabet',
+    handshapeGroup: 'Fist',
+    cue: "Hold 'I' handshape, trace a smooth 'J' hook in the air.",
+    breakdownSteps: <String>[
+      "1. Start with the 'I' handshape (pinky raised).",
+      '2. Move hand downward and curve up in a smooth hook motion.',
+      '3. End with palm facing slightly inward.',
+    ],
+    isMotionSign: true,
+    motionDescription: 'Requires downward swooping motion forming a J hook.',
+    commonMistake: 'Static frame classifiers flag J as unsure; draw the hook clearly.',
+  ),
+  SignDefinition(
+    id: 'K',
+    title: 'K',
+    category: 'Alphabet',
+    handshapeGroup: 'Two Fingers',
+    cue: 'Index points up, middle angles forward, thumb wedges between them.',
+    breakdownSteps: <String>[
+      '1. Extend index finger straight up.',
+      '2. Angle middle finger slightly forward at 45 degrees.',
+      '3. Place thumb tip right into the knuckle between index and middle.',
+    ],
+    commonMistake: 'Thumb must stay centered between the two fingers.',
+  ),
+  SignDefinition(
+    id: 'L',
+    title: 'L',
+    category: 'Alphabet',
+    handshapeGroup: 'Index Finger',
+    cue: "Thumb and index finger form a sharp right-angle 'L'.",
+    breakdownSteps: <String>[
+      '1. Point index finger straight up.',
+      '2. Stick thumb straight out at 90 degrees.',
+      '3. Curl other three fingers into your palm.',
+    ],
+    commonMistake: 'Keep angle 90 degrees without sagging.',
+  ),
+  SignDefinition(
+    id: 'M',
+    title: 'M',
+    category: 'Alphabet',
+    handshapeGroup: 'Fist',
+    cue: 'Thumb tucked under first three fingers, showing three bumps.',
+    breakdownSteps: <String>[
+      '1. Curl index, middle, and ring fingers over your thumb.',
+      '2. Only pinky rests below the thumb.',
+      '3. Turn palm forward so three knuckles are visible.',
+    ],
+    commonMistake: "Do not confuse with 'N' (which covers only two fingers).",
+  ),
+  SignDefinition(
+    id: 'N',
+    title: 'N',
+    category: 'Alphabet',
+    handshapeGroup: 'Fist',
+    cue: 'Thumb tucked under first two fingers, showing two bumps.',
+    breakdownSteps: <String>[
+      '1. Curl index and middle fingers over your thumb.',
+      '2. Ring and pinky fingers rest behind thumb.',
+      '3. Face palm outward.',
+    ],
+    commonMistake: 'Count 2 finger bumps for N, 3 for M.',
+  ),
+  SignDefinition(
+    id: 'O',
+    title: 'O',
+    category: 'Alphabet',
+    handshapeGroup: 'Open Hand',
+    cue: "All fingertips touch thumb tip forming a closed circle 'O'.",
+    breakdownSteps: <String>[
+      '1. Curve all four fingers into an arch.',
+      '2. Touch all four fingertips directly to the tip of your thumb.',
+      '3. Hold circular profile visible to camera.',
+    ],
+    commonMistake: 'Keep all tips touching thumb cleanly.',
+  ),
+  SignDefinition(
+    id: 'P',
+    title: 'P',
+    category: 'Alphabet',
+    handshapeGroup: 'Two Fingers',
+    cue: "'K' handshape inverted with middle finger pointing downward.",
+    breakdownSteps: <String>[
+      "1. Make the 'K' handshape.",
+      '2. Drop wrist downward so middle finger points to the floor.',
+      '3. Keep thumb braced between index and middle.',
+    ],
+    commonMistake: 'Ensure the hand points downward, not horizontal.',
+  ),
+  SignDefinition(
+    id: 'Q',
+    title: 'Q',
+    category: 'Alphabet',
+    handshapeGroup: 'Index Finger',
+    cue: "'G' handshape pointed downward toward the floor.",
+    breakdownSteps: <String>[
+      "1. Make the 'G' handshape (index and thumb parallel).",
+      '2. Rotate wrist so both index and thumb point straight down.',
+      '3. Palm faces inward toward your body.',
+    ],
+    commonMistake: 'Keep fingers parallel while pointing down.',
+  ),
+  SignDefinition(
+    id: 'R',
+    title: 'R',
+    category: 'Alphabet',
+    handshapeGroup: 'Two Fingers',
+    cue: 'Index and middle fingers crossed tightly like wishing for luck.',
+    breakdownSteps: <String>[
+      '1. Extend index and middle fingers upward.',
+      '2. Cross middle finger over the back of index finger.',
+      '3. Hold palm facing forward.',
+    ],
+    commonMistake: 'Fingers must visibly cross over.',
+  ),
+  SignDefinition(
+    id: 'S',
+    title: 'S',
+    category: 'Alphabet',
+    handshapeGroup: 'Fist',
+    cue: 'Tight fist with thumb wrapped across the front of all fingers.',
+    breakdownSteps: <String>[
+      '1. Curl all four fingers into a tight fist.',
+      '2. Wrap thumb horizontally across the front knuckles.',
+      '3. Hold palm facing forward.',
+    ],
+    commonMistake: "Thumb is over fingers (unlike 'A' where thumb is at the side).",
+  ),
+  SignDefinition(
+    id: 'T',
+    title: 'T',
+    category: 'Alphabet',
+    handshapeGroup: 'Fist',
+    cue: 'Thumb wedged between index and middle finger, showing one bump.',
+    breakdownSteps: <String>[
+      '1. Make a fist with thumb poking up between index and middle finger.',
+      '2. Index finger curls over the thumb tip.',
+      '3. Face palm outward.',
+    ],
+    commonMistake: 'Only one finger sits over the thumb.',
+  ),
+  SignDefinition(
+    id: 'U',
+    title: 'U',
+    category: 'Alphabet',
+    handshapeGroup: 'Two Fingers',
+    cue: 'Index and middle fingers pointing straight up and pressed together.',
+    breakdownSteps: <String>[
+      '1. Extend index and middle fingers straight up.',
+      '2. Press both fingers tightly together side-by-side.',
+      '3. Tuck thumb over ring and pinky fingers.',
+    ],
+    commonMistake: "Keep fingers touching (do not spread into 'V').",
+  ),
+  SignDefinition(
+    id: 'V',
+    title: 'V',
+    category: 'Alphabet',
+    handshapeGroup: 'Two Fingers',
+    cue: "Index and middle fingers spread apart forming a 'V' peace sign.",
+    breakdownSteps: <String>[
+      '1. Extend index and middle fingers straight up.',
+      "2. Spread them apart in a distinct 'V' shape.",
+      '3. Keep thumb folded over curled ring and pinky.',
+    ],
+    commonMistake: 'Keep clear gap between the two fingers.',
+  ),
+  SignDefinition(
+    id: 'W',
+    title: 'W',
+    category: 'Alphabet',
+    handshapeGroup: 'Open Hand',
+    cue: 'Index, middle, and ring fingers extended and spread upright.',
+    breakdownSteps: <String>[
+      '1. Extend three middle fingers upright and spread.',
+      '2. Hold pinky finger down with your thumb tip.',
+      '3. Palm faces forward.',
+    ],
+    commonMistake: 'Keep all three fingers straight and separated.',
+  ),
+  SignDefinition(
+    id: 'X',
+    title: 'X',
+    category: 'Alphabet',
+    handshapeGroup: 'Index Finger',
+    cue: 'Fist closed, index finger bent into a hooked claw.',
+    breakdownSteps: <String>[
+      '1. Make a fist with all fingers.',
+      '2. Extend index finger and bend it at the second knuckle into a hook.',
+      '3. Hold palm facing slightly sideways.',
+    ],
+    commonMistake: 'Bend only the index finger like a pirate hook.',
+  ),
+  SignDefinition(
+    id: 'Y',
+    title: 'Y',
+    category: 'Alphabet',
+    handshapeGroup: 'Open Hand',
+    cue: 'Thumb and pinky stick straight out, three middle fingers curled down.',
+    breakdownSteps: <String>[
+      '1. Stick thumb out to one side and pinky out to the other.',
+      '2. Curl middle three fingers firmly into palm.',
+      '3. Hold palm facing forward (shaka/hang loose shape).',
+    ],
+    commonMistake: 'Extend both thumb and pinky fully.',
+  ),
+  SignDefinition(
+    id: 'Z',
+    title: 'Z',
+    category: 'Alphabet',
+    handshapeGroup: 'Index Finger',
+    cue: "Index finger extended, trace a 'Z' zigzag in the air.",
+    breakdownSteps: <String>[
+      '1. Point index finger straight forward.',
+      '2. Move across, diagonally down, and across to trace a Z.',
+      '3. End motion cleanly.',
+    ],
+    isMotionSign: true,
+    motionDescription: 'Requires drawing a Z zigzag path in the air with index finger.',
+    commonMistake: 'Classifier flags Z as motion unsure; trace lines clearly.',
+  ),
+  SignDefinition(
+    id: 'HELLO',
+    title: 'Hello',
+    category: 'Greetings',
+    handshapeGroup: 'Flat Hand',
+    cue: 'Flat open hand salutes outward from near the temple with a slight wave.',
+    breakdownSteps: <String>[
+      '1. Start with open flat hand touching near temple.',
+      '2. Move hand smoothly forward and outward away from head.',
+      '3. Accompany with friendly eye contact.',
+    ],
+  ),
+  SignDefinition(
+    id: 'THANK_YOU',
+    title: 'Thank You',
+    category: 'Greetings',
+    handshapeGroup: 'Flat Hand',
+    cue: 'Fingertips touch chin/lips, then move forward toward the other person.',
+    breakdownSteps: <String>[
+      '1. Touch fingertips of flat dominant hand to your chin/lips.',
+      '2. Extend your hand forward and slightly upward toward the listener.',
+      '3. Nod head slightly in gratitude.',
+    ],
+  ),
+  SignDefinition(
+    id: 'PLEASE',
+    title: 'Please',
+    category: 'Greetings',
+    handshapeGroup: 'Flat Hand',
+    cue: 'Flat hand rubs in a clockwise circle over the center of the chest.',
+    breakdownSteps: <String>[
+      '1. Place flat palm against center of chest.',
+      '2. Rub in a gentle clockwise circle 2-3 times.',
+      '3. Keep facial expression polite.',
+    ],
+  ),
+  SignDefinition(
+    id: 'HELP',
+    title: 'Help',
+    category: 'Everyday Words',
+    handshapeGroup: 'Fist',
+    cue: 'Closed fist with thumb up rests on open flat palm, moving upward together.',
+    breakdownSteps: <String>[
+      '1. Hold non-dominant hand flat, palm up.',
+      "2. Place dominant 'A' fist with thumb upright onto the flat palm.",
+      '3. Lift both hands upward together in front of chest.',
+    ],
+  ),
+  SignDefinition(
+    id: 'HOW_MUCH',
+    title: 'How Much / Price',
+    category: 'Questions',
+    handshapeGroup: 'Open Hand',
+    cue: 'Both hands with palms up flicker fingers upward like throwing coins in air.',
+    breakdownSteps: <String>[
+      '1. Start with both loose fists facing up at waist level.',
+      '2. Open fingers upward and throw them up slightly while raising eyebrows.',
+      '3. Hold inquisitive facial expression.',
+    ],
+  ),
+  SignDefinition(
+    id: 'WHERE',
+    title: 'Where',
+    category: 'Questions',
+    handshapeGroup: 'Index Finger',
+    cue: 'Index finger points up and wiggles back and forth side to side with furrowed brow.',
+    breakdownSteps: <String>[
+      '1. Hold index finger upright at chest height.',
+      '2. Shake finger gently side to side 2-3 times.',
+      '3. Furrow eyebrows (standard question marker in sign language).',
+    ],
+  ),
+];

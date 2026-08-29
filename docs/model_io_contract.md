@@ -1,13 +1,91 @@
 # Model I/O Contract
 
-**Status:** Checkpoint 0 — pending approval
+**Status:** **v4 — active.** Everything below v4 is SUPERSEDED and kept only for provenance.
+Jump to §0 for what is binding.
 **Owner:** Orchestrator. Binding on Sub-Agent 1 (ML) and Sub-Agent 2 (Flutter).
 **Rule:** Neither sub-agent may change this file unilaterally. Any change is escalated,
 because a silent divergence here produces a model that appears to work and returns garbage.
 
 ---
 
-## 1. Feature set — v2
+## 0. v4 — the binding contract (2026-08-28)
+
+The recogniser moved from **pixels back to geometry**, which is the shape `web/` used all
+along.
+
+| | v3 (image, superseded) | **v4 (binding)** |
+|---|---|---|
+| Input | `float32 [1,224,224,3]` raw RGB | **`float32 [1,63]`** — 21 landmarks x (x,y,z) |
+| Output | `[1,29]` softmax | **`[1,28]`** softmax |
+| Classes | A–Z, `del`, `nothing`, `space` | **A–Z, `del`, `space`** |
+| Preprocessing | none (baked into the graph) | **§3 normalisation, in the app** |
+| Size | 17.4 MB | **234 KB** |
+| Measured accuracy | 1.0 (leaked random split) | **0.932** (contiguous split) |
+
+**Normalisation is back, and it is implemented twice on purpose** — `ml/features.py::normalize_hand`
+produces the training features and `app/lib/services/hand_normalizer.dart` produces the
+inference features. They are required to agree, and `test/hand_normalizer_test.dart` pins the
+three rules: translate by the wrist, scale by the farthest landmark, keep z.
+
+**`nothing` is deliberately absent.** A landmark model cannot represent it: no hand means no
+landmarks, so the class has no features. Measured, not assumed — extraction detects a hand in
+0% of the `nothing` images. "No hand in view" is a structural state, handled by the absence of
+a detection rather than by a class the network has to name.
+
+**Why the change.** The image model memorised a room. Landmarks discard skin tone, lighting,
+background, sleeve and sensor by construction, keeping only the geometry that carries the
+meaning. See `docs/model_report_landmarks.md` for the measured per-class recall, including the
+three letters (M, N, R) that are genuinely weak and are flagged as such in the app.
+
+**Accuracy caveat.** 0.932 measures generalisation across *time*, not across *people* — the
+corpus is one signer in one room. Real-world accuracy is still unmeasured.
+
+---
+
+## 0b. v3 — image classifier (SUPERSEDED 2026-08-28)
+
+The product pivoted from whole-word recognition to **ASL fingerspelling** (see `docs/App.md` §1
+and `AUDIT.md`). The model is now a single-frame image classifier, so the entire landmark feature
+vector below no longer applies.
+
+| | v2 (superseded) | **v3 (binding)** |
+|---|---|---|
+| Input | `float32 [1, 32, 153]` | **`float32 [1, 224, 224, 3]`** NHWC, RGB, **raw 0-255** |
+| Output | `float32 [1, 40]` softmax | **`float32 [1, 29]`** softmax |
+| Classes | 40 curated words | **A–Z, `del`, `nothing`, `space`** — Keras order, positional |
+| Preprocessing | wrist-translate, max-norm scale (§3) | **none in the app** |
+| Temporal | 32-frame window, ~2 s | **single frame**, debounced by `LetterGate` |
+
+**Normalization is baked INSIDE the model graph.** EfficientNet's own rescale and normalize
+layers run there, so the app passes raw 0-255 straight through. Do NOT add ImageNet mean/std: an
+earlier build applied `mean=[0.485,0.456,0.406] std=[0.229,0.224,0.225]` against a model whose
+real std was `[0.4785,0.4733,0.4743]`. That does not crash — it silently halves accuracy and
+looks like a bad model. `test/alphabet_preprocess_test.dart` asserts the 0-255 range so the
+regression fails loudly.
+
+**The contract is machine-checkable.** Every fact above is declared in
+`app/assets/models/alphabet_contract.json`, which is read both by `AlphabetClassifier` at load
+and by `test/alphabet_contract_test.dart` on CI — including a sha256 of the `.tflite`. This
+exists because v2's two defects (the asset renamed to `asl_model.tflite`, and `[1,32,126]`
+asserted against a `[1,32,153]` contract) both survived precisely because nothing outside a
+device ever checked them.
+
+**Cropping.** The classifier is fed a padded square crop of the detected hand, not the whole
+frame — the training images are close-ups, and feeding a wide scene is a train/serve mismatch
+that presents as poor accuracy. Geometry lives in `HandCropper.kt` and the resulting rect is
+echoed back to Dart so the preview draws exactly what was classified.
+
+**Chirality.** `flip = bufferIsMirrored XOR (handedness == LEFT)`, normalising every crop to
+"right hand, unmirrored" to match the training distribution. Pinned by `HandCropperTest.kt`.
+
+**Accuracy is unmeasured.** `eslt/model_build/train_report.json` reports `val_accuracy: 1.0`,
+which is not credible: the Kaggle ASL Alphabet corpus has near-duplicate images within each
+class, so a random split leaks. Do not quote it. A participant-disjoint re-evaluation is
+outstanding.
+
+---
+
+## 1. Feature set — v2 *(SUPERSEDED — provenance only)*
 
 ### v1 was hands-only. v2 adds pose. Here is why that changed.
 
@@ -252,3 +330,5 @@ a window still filling while the pipeline has already discarded it.
 | 2026-08-22 | Initial contract, Checkpoint 0 | — |
 | 2026-08-22 | Added §7 UI-facing telemetry; reassigned SA3's D6/D7 from ML to Flutter | Framing quality and window progress are derived in-app from landmarks, not produced by the model. Tensors unchanged. |
 | 2026-08-22 | **v2 — BREAKING. F: 126 -> 153.** Pose subset added (§1, §2, §3.6) | v1 excluded pose believing the device could not produce it. False premise: MediaPipe tasks-vision ships PoseLandmarker with the same BlazePose topology as the training data. Vocabulary expanding to ~250 signs makes body-location cues necessary. Costs a second vision model per frame. |
+| 2026-08-28 | **v4 — BREAKING. Image classifier -> landmark classifier.** `[1,224,224,3]` -> `[1,63]`; 29 classes -> 28 (`nothing` removed as unrepresentable); 17.4 MB -> 234 KB | Pixels memorised the capture room; the reported 1.0 was a leaked random split. Landmarks are invariant to skin tone, lighting, background and sensor. Honest accuracy on a contiguous split is 0.932. Restores the representation `web/` used. Deletes HandCropper.kt, the crop platform payload, and the image assets. |
+| 2026-08-28 | **v3 — BREAKING. Landmark sequence -> image classifier.** `[1,32,153]` -> `[1,224,224,3]`; 40 word classes -> 29 alphabet classes; §§1–5 superseded by §0 | The whole-word product was not buildable from the available data: 68.9% ± 4.1% on 6 classes against an 85% gate, with 34 of 40 words having zero training sequences (`docs/model_report.md`). Fingerspelling is the one recognizer in the repo that works. Pose is removed entirely, and with it `pose_landmarker_lite.task` (5.8 MB) and `landmark_normalizer.dart`. `golden_vector.json` is retired — it fixtures a pipeline that no longer exists. |

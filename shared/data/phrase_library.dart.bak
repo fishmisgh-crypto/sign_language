@@ -1,0 +1,177 @@
+library;
+
+import 'translation_service.dart' show isEthiopicScript;
+
+/// A tap-to-speak preset.
+///
+/// Fingerspelling is accurate but slow — spelling "hospital" letter by letter
+/// at a clinic desk is painful. The phrase deck absorbs that: spell the rare
+/// thing, tap the common thing.
+class Phrase {
+  const Phrase({
+    required this.id,
+    required this.english,
+    required this.amharic,
+    required this.oromo,
+    required this.category,
+    this.verified = false,
+  });
+
+  final String id;
+  final String english;
+  final String amharic;
+  final String oromo;
+  final String category;
+
+  /// Whether a native speaker has checked the Amharic and Afaan Oromo.
+  ///
+  /// **False for every entry.** These were authored, not harvested — the
+  /// recovered presets were English-only and neither language file contains
+  /// sentences matching them. The flag exists so the UI can mark unverified
+  /// output rather than presenting a machine-written clinic phrase as settled.
+  final bool verified;
+
+  @override
+  String toString() => 'Phrase($id)';
+}
+
+/// Preset phrases.
+///
+/// Deliberately transactional. An earlier version of this deck (recoverable
+/// from the eslt git history) carried a medical card with specifics —
+/// "Allergies: Penicillin. Blood Type: O+." — which is exactly the content
+/// that must not ship as unverified machine translation, because being wrong
+/// about it is dangerous rather than merely embarrassing. Identification and
+/// everyday transactions only, until a native reader signs the rest off.
+const List<Phrase> kPresetPhrases = <Phrase>[
+  Phrase(
+    id: 'deaf_id',
+    english: 'I am Deaf. I use sign language. Please write to me.',
+    amharic: 'መስማት የተሳነኝ ነኝ። በምልክት ቋንቋ እጠቀማለሁ። እባክዎ ይጻፉልኝ።',
+    oromo: 'Ani nama gurri hin dhageenye. Afaan mallattoo nan fayyadama. '
+        'Maaloo naaf barreessi.',
+    category: 'Essential',
+  ),
+  Phrase(
+    id: 'write_down',
+    english: 'Please write it down.',
+    amharic: 'እባክዎ ይጻፉት።',
+    oromo: 'Maaloo barreessi.',
+    category: 'Essential',
+  ),
+  Phrase(
+    id: 'need_help',
+    english: 'I need help.',
+    amharic: 'እርዳታ እፈልጋለሁ።',
+    oromo: 'Gargaarsa nan barbaada.',
+    category: 'Essential',
+  ),
+  Phrase(
+    id: 'how_much',
+    english: 'How much is this?',
+    amharic: 'ይህ ስንት ነው?',
+    oromo: 'Kun meeqa?',
+    category: 'Everyday',
+  ),
+  Phrase(
+    id: 'repeat',
+    english: 'Please repeat that.',
+    amharic: 'እባክዎ ይድገሙት።',
+    oromo: "Maaloo irra deebi'i.",
+    category: 'Everyday',
+  ),
+  Phrase(
+    id: 'bathroom',
+    english: 'Where is the bathroom?',
+    amharic: 'መጸዳጃ ቤት የት ነው?',
+    oromo: 'Manni fincaanii eessa?',
+    category: 'Everyday',
+  ),
+  Phrase(
+    id: 'thank_you',
+    english: 'Thank you.',
+    amharic: 'አመሰግናለሁ።',
+    oromo: 'Galatoomi.',
+    category: 'Everyday',
+  ),
+];
+
+class InvalidPhraseTableException implements Exception {
+  InvalidPhraseTableException(this.problems);
+  final List<String> problems;
+  @override
+  String toString() =>
+      'InvalidPhraseTableException:\n  ${problems.join('\n  ')}';
+}
+
+/// Serves the preset deck, with the same validation discipline as
+/// `TranslationService` so the two cannot drift in quality.
+class PhraseLibrary {
+  PhraseLibrary({List<Phrase>? phrases})
+      : _phrases = phrases ?? kPresetPhrases;
+
+  final List<Phrase> _phrases;
+
+  List<Phrase> get all => List<Phrase>.unmodifiable(_phrases);
+
+  int get length => _phrases.length;
+
+  List<String> get categories {
+    final seen = <String>[];
+    for (final p in _phrases) {
+      if (!seen.contains(p.category)) seen.add(p.category);
+    }
+    return seen;
+  }
+
+  List<Phrase> inCategory(String category) =>
+      _phrases.where((p) => p.category == category).toList(growable: false);
+
+  Phrase? byId(String id) {
+    for (final p in _phrases) {
+      if (p.id == id) return p;
+    }
+    return null;
+  }
+
+  /// True while any phrase still lacks native-speaker review, which is what
+  /// the UI keys its caveat off.
+  bool get hasUnverified => _phrases.any((p) => !p.verified);
+
+  void validateTable() {
+    final problems = <String>[];
+    final seen = <String>{};
+    for (final p in _phrases) {
+      if (!seen.add(p.id)) problems.add('Duplicate phrase id "${p.id}".');
+      if (p.english.trim().isEmpty) {
+        problems.add('"${p.id}" has no English text.');
+      }
+      if (p.amharic.trim().isEmpty) {
+        problems.add('"${p.id}" has no Amharic text.');
+      } else if (!_isMostlyEthiopic(p.amharic)) {
+        problems.add('"${p.id}" has Amharic that is not in Ethiopic script.');
+      }
+      if (p.oromo.trim().isEmpty) {
+        problems.add('"${p.id}" has no Afaan Oromo text.');
+      } else if (isEthiopicScript(p.oromo)) {
+        problems.add('"${p.id}" has Afaan Oromo in Ethiopic script. '
+            'Afaan Oromo uses Qubee (Latin).');
+      }
+    }
+    if (problems.isNotEmpty) throw InvalidPhraseTableException(problems);
+  }
+
+  /// Sentences carry punctuation the strict block test rejects, so this asks
+  /// whether the *letters* are Ethiopic rather than every codepoint.
+  static bool _isMostlyEthiopic(String text) {
+    var ethiopic = 0;
+    var letters = 0;
+    for (final r in text.runes) {
+      final isPunct = r < 0x30 || (r >= 0x3A && r <= 0x40);
+      if (isPunct || r == 0x20) continue;
+      letters++;
+      if (r >= 0x1200 && r <= 0x137F) ethiopic++;
+    }
+    return letters > 0 && ethiopic == letters;
+  }
+}
