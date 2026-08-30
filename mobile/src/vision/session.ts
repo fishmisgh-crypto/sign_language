@@ -35,6 +35,24 @@ export type Utterance = {
   match: Match | null;
 };
 
+/**
+ * A dynamic sign the temporal model believes it saw.
+ *
+ * Never entered automatically. See the note at the top of `temporal-gate.ts`:
+ * at 78.8% on held-out signers, one reading in five is wrong, and an unasked-for
+ * word in the middle of a sentence is worse than no word at all.
+ */
+export type WordSuggestion = {
+  /** Upper-cased, as it would appear in the line. */
+  word: string;
+  confidence: number;
+  /** When it was proposed, so a stale chip can expire on its own. */
+  proposedAtMs: number;
+};
+
+/** How long a word suggestion stays on screen before it withdraws itself. */
+export const WORD_SUGGESTION_TTL_MS = 4000;
+
 export type SessionState = {
   /** Everything on the line, including words already spoken. */
   text: string;
@@ -46,6 +64,10 @@ export type SessionState = {
   match: Match | null;
   /** Vocabulary words the current spelling could still become. */
   suggestions: VocabularyEntry[];
+  /** A dynamic sign awaiting a tap, or null. Never auto-accepted. */
+  wordSuggestion: WordSuggestion | null;
+  /** True while a movement is being collected, so the UI can say so. */
+  readingMotion: boolean;
   /** The most recent finished word. */
   lastUtterance: Utterance | null;
   /** Raw 21 landmarks when available for skeleton rendering. */
@@ -63,6 +85,8 @@ export const IDLE_SESSION_STATE: SessionState = {
   decision: { kind: 'idle' },
   match: null,
   suggestions: [],
+  wordSuggestion: null,
+  readingMotion: false,
   lastUtterance: null,
   rawLandmarks: null,
   running: false,
@@ -80,6 +104,8 @@ export class RecognitionSession {
 
   private unsubscribe: (() => void) | null = null;
   private decision: GateDecision = { kind: 'idle' };
+  private wordSuggestion: WordSuggestion | null = null;
+  private readingMotion = false;
   private lastUtterance: Utterance | null = null;
   private rawLandmarks: Array<{ x: number; y: number; z?: number }> | null = null;
   private running = false;
@@ -105,6 +131,8 @@ export class RecognitionSession {
       decision: this.decision,
       match: matchTail(this.buffer.text),
       suggestions: suggest(currentWord),
+      wordSuggestion: this.wordSuggestion,
+      readingMotion: this.readingMotion,
       lastUtterance: this.lastUtterance,
       rawLandmarks: this.rawLandmarks,
       running: this.running,
@@ -143,6 +171,8 @@ export class RecognitionSession {
     this.gate.reset();
     this.temporalGate.reset();
     this.decision = { kind: 'idle' };
+    this.wordSuggestion = null;
+    this.readingMotion = false;
     this.rawLandmarks = null;
     this.running = false;
     this.publish();
@@ -154,6 +184,7 @@ export class RecognitionSession {
     this.gate.reset();
     this.temporalGate.reset();
     this.decision = { kind: 'idle' };
+    this.wordSuggestion = null;
     this.rawLandmarks = null;
     this.lastUtterance = null;
     this.publish();
@@ -175,54 +206,95 @@ export class RecognitionSession {
     this.publish();
   }
 
+  /**
+   * Take the offered dynamic sign. Deliberately the only route by which a word
+   * from the temporal model can reach the line.
+   */
+  acceptWordSuggestion(): void {
+    const suggestion = this.wordSuggestion;
+    if (suggestion === null) return;
+
+    this.buffer.acceptWord(suggestion.word);
+    this.wordSuggestion = null;
+    this.gate.reset();
+    this.decision = { kind: 'idle' };
+
+    const utterance: Utterance = {
+      text: suggestion.word,
+      match: matchTail(suggestion.word),
+    };
+    this.lastUtterance = utterance;
+    for (const listener of this.utteranceListeners) listener(utterance);
+
+    this.publish();
+  }
+
+  /**
+   * Replace the word being spelled with a dictionary completion.
+   *
+   * The 40-word vocabulary is already computed for every frame (`suggest`) and was
+   * never shown. Offering it turns a 5-letter fingerspell into one tap, which
+   * matters most on exactly the letters the model is worst at.
+   */
+  completeWord(word: string): void {
+    const current = this.buffer.currentWord;
+    for (let i = 0; i < current.length; i += 1) this.buffer.backspace();
+
+    for (const character of word.trim().toUpperCase()) {
+      this.buffer.accept(character as Parameters<SpellingBuffer['accept']>[0]);
+    }
+
+    this.gate.reset();
+    this.decision = { kind: 'idle' };
+    this.publish();
+  }
+
+  /** Wave off a wrong reading without waiting for it to time out. */
+  dismissWordSuggestion(): void {
+    if (this.wordSuggestion === null) return;
+    this.wordSuggestion = null;
+    this.publish();
+  }
+
   private handle(prediction: Prediction): void {
     const hand = prediction.hand;
     const previous = this.decision;
+    const previousSuggestion = this.wordSuggestion;
     this.rawLandmarks = hand?.rawLandmarks ?? null;
+    this.readingMotion = hand?.motionMode === 'dynamic';
+
+    // A suggestion nobody accepted withdraws itself rather than sitting there
+    // implying the app is still waiting on the user.
+    if (
+      this.wordSuggestion !== null &&
+      prediction.timestampMs - this.wordSuggestion.proposedAtMs > WORD_SUGGESTION_TTL_MS
+    ) {
+      this.wordSuggestion = null;
+    }
 
     if (hand !== null) {
       this.lastActivityMs = prediction.timestampMs;
 
-      // 1. Evaluate temporal sequence if dynamic motion is active
-      if (hand.temporalProbabilities) {
-        const temporalDecision = this.temporalGate.process(
+      // A dynamic reading only ever *offers* a word. See `temporal-gate.ts` for
+      // why: at 78.8% on unseen signers, auto-inserting would corrupt roughly one
+      // sentence in five with no way for the user to see it coming.
+      if (hand.temporalProbabilities !== undefined) {
+        const temporal = this.temporalGate.process(
           hand.temporalProbabilities,
           prediction.timestampMs,
-          hand.motionVelocity || 0,
         );
-
-        if (temporalDecision.kind === 'commit') {
-          const word = temporalDecision.label.toUpperCase();
-          // Insert the whole word into the text buffer letter by letter
-          if (this.buffer.currentWord.length > 0) {
-            this.buffer.space();
-          }
-          for (let i = 0; i < word.length; i += 1) {
-            const ch = word[i] as import('./contract.generated.ts').Label;
-            this.buffer.accept(ch);
-          }
-          this.buffer.space();
-          const utterance: Utterance = { text: word, match: matchTail(word) };
-          this.lastUtterance = utterance;
-          for (const listener of this.utteranceListeners) listener(utterance);
-
-          // Dynamic sign commits produce an idle gate state (not a static letter commit)
-          this.decision = { kind: 'idle' };
-          this.gate.reset();
-          this.publish();
-          return;
-        }
-
-        if (temporalDecision.kind === 'analyzing') {
-          // Show the closest static label as a holding hint, or idle
-          this.decision = { kind: 'idle' };
-          this.publish();
-          return;
+        if (temporal.kind === 'proposed') {
+          this.wordSuggestion = {
+            word: temporal.label.toUpperCase(),
+            confidence: temporal.confidence,
+            proposedAtMs: prediction.timestampMs,
+          };
         }
       }
     }
 
-    // 2. Static letter gate evaluation
+    // Static letter gate. It runs regardless of any motion reading — fingerspelling
+    // must never stall because the hand happened to move between letters.
     const next =
       hand === null
         ? this.gate.absent()
@@ -241,7 +313,8 @@ export class RecognitionSession {
       return;
     }
 
-    if (previous.kind === 'idle' && next.kind === 'idle') return;
+    const suggestionChanged = previousSuggestion !== this.wordSuggestion;
+    if (previous.kind === 'idle' && next.kind === 'idle' && !suggestionChanged) return;
     this.publish();
   }
 

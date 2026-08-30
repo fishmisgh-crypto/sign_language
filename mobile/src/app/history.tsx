@@ -1,221 +1,209 @@
-import { useEffect, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as Clipboard from 'expo-clipboard';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Icon } from '@/components/ui/icon';
-import { BottomTabInset, MinTouchTarget, Radius, Spacing } from '@/constants/theme';
+import { Empty, Screen } from '@/components/ui/screen';
+import { HIT, Radius, Space } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { Speaker } from '@/speech/speaker';
 import { HistoryStore, type HistoryEntry } from '@/storage/history-store';
 import { SettingsStore } from '@/storage/settings-store';
+import { present } from '@/text/present';
+import type { SpeechLanguage } from '@/speech/policy';
 
+/**
+ * Everything the camera has read.
+ *
+ * Grouped by day, because "when was that" is the only question anybody brings to a
+ * history screen, and a flat list of timestamps answers it worst.
+ */
 export default function HistoryScreen() {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [query, setQuery] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const speaker = useRef(new Speaker()).current;
+  const [language, setLanguage] = useState<SpeechLanguage>(SettingsStore.get().speechLanguage);
 
-  useEffect(() => {
-    const unsub = HistoryStore.subscribe((list) => setEntries(list));
-    return () => unsub();
-  }, []);
+  useEffect(() => HistoryStore.subscribe(setEntries), []);
+  useEffect(() => SettingsStore.subscribe((s) => setLanguage(s.speechLanguage)), []);
 
-  const filtered = query.trim()
-    ? entries.filter((e) =>
-        e.text.toLowerCase().includes(query.toLowerCase()) ||
-        e.match?.entry?.amharic?.includes(query) ||
-        e.match?.entry?.oromo?.toLowerCase().includes(query.toLowerCase()),
-      )
-    : entries;
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (q.length === 0) return entries;
+    return entries.filter(
+      (entry) =>
+        entry.text.toLowerCase().includes(q) ||
+        entry.match?.entry.english.toLowerCase().includes(q) === true ||
+        entry.match?.entry.oromo.toLowerCase().includes(q) === true ||
+        entry.match?.entry.amharic.includes(query.trim()) === true,
+    );
+  }, [entries, query]);
 
-  const handleSpeak = (entry: HistoryEntry) => {
-    const settings = SettingsStore.get();
-    speaker.speak({ text: entry.text, match: entry.match }, settings.speechLanguage);
+  const days = useMemo(() => groupByDay(filtered), [filtered]);
+
+  const clearAll = () => {
+    const run = () => HistoryStore.clear();
+    if (Platform.OS === 'web') {
+      if (window.confirm('Clear every saved translation?')) run();
+      return;
+    }
+    Alert.alert('Clear history', 'This removes every saved translation.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Clear', style: 'destructive', onPress: run },
+    ]);
   };
 
-  const handleCopy = async (entry: HistoryEntry) => {
+  const copy = async (entry: HistoryEntry) => {
     const text = entry.match?.entry
       ? `${entry.text} — ${entry.match.entry.amharic} / ${entry.match.entry.oromo}`
       : entry.text;
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-    }
-    setCopiedId(entry.id);
-    setTimeout(() => setCopiedId(null), 1800);
-  };
-
-  const handleDelete = (id: string) => {
-    HistoryStore.deleteEntry(id);
-  };
-
-  const handleClearAll = () => {
-    if (Platform.OS === 'web') {
-      if (window.confirm('Clear all translation history?')) HistoryStore.clear();
-    } else {
-      Alert.alert('Clear history', 'Remove all saved translations?', [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Clear all', style: 'destructive', onPress: () => HistoryStore.clear() },
-      ]);
+    try {
+      await Clipboard.setStringAsync(text);
+      setCopiedId(entry.id);
+      setTimeout(() => setCopiedId(null), 1600);
+    } catch {
+      // Nothing useful to say: the row simply does not flip to "copied".
     }
   };
 
   return (
-    <View style={[styles.root, { backgroundColor: theme.background }]}>
-      {/* Header */}
-      <View style={[styles.header, { paddingTop: insets.top + Spacing.four, borderColor: theme.border }]}>
-        <View style={styles.headerRow}>
-          <ThemedText type="subtitle">History</ThemedText>
-          {entries.length > 0 && (
-            <Pressable
-              onPress={handleClearAll}
-              style={({ pressed }) => [styles.clearBtn, pressed && styles.pressed]}>
-              <Icon name="trash" size={14} color={theme.danger} />
-              <ThemedText type="label" themeColor="danger">
-                CLEAR
-              </ThemedText>
-            </Pressable>
-          )}
-        </View>
-
-        {/* Search */}
-        <View style={[styles.searchBar, { backgroundColor: theme.surfaceInteractive, borderColor: theme.border }]}>
-          <Icon name="search" size={16} color={theme.textTertiary} />
+    <Screen
+      title="History"
+      action={
+        entries.length > 0
+          ? { icon: 'trash', label: 'Clear history', onPress: clearAll }
+          : undefined
+      }>
+      {entries.length > 0 ? (
+        <View style={[styles.search, { backgroundColor: theme.surface }]}>
+          <Icon name="search" size={16} color={theme.textTertiary} strokeWidth={2.2} />
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder="Search translations…"
-            placeholderTextColor={theme.textTertiary}
+            placeholder="Search"
+            placeholderTextColor={theme.textSecondary}
             style={[styles.searchInput, { color: theme.text }]}
             accessibilityLabel="Search history"
+            returnKeyType="search"
+            clearButtonMode="while-editing"
           />
-          {query.length > 0 && (
-            <Pressable onPress={() => setQuery('')} accessibilityLabel="Clear search">
-              <Icon name="x" size={14} color={theme.textTertiary} />
-            </Pressable>
-          )}
         </View>
-      </View>
+      ) : null}
 
-      {/* List */}
-      {filtered.length === 0 ? (
-        <View style={styles.empty}>
-          <Icon name="clock" size={32} color={theme.textTertiary} />
-          <ThemedText type="default" themeColor="textSecondary" style={{ textAlign: 'center' }}>
-            {query.length > 0
-              ? 'No results for that search.'
-              : 'No translations yet.\nStart signing to build your history.'}
-          </ThemedText>
-        </View>
+      {entries.length === 0 ? (
+        <Empty
+          icon="clock"
+          title="No translations yet"
+          detail="Words the camera reads are saved here automatically."
+        />
+      ) : filtered.length === 0 ? (
+        <Empty icon="search" title="No matches" detail={`Nothing here matches “${query.trim()}”.`} />
       ) : (
-        <ScrollView
-          style={styles.list}
-          contentContainerStyle={{ paddingBottom: insets.bottom + BottomTabInset + Spacing.four }}
-          showsVerticalScrollIndicator={false}>
-          {filtered.map((entry, idx) => (
-            <HistoryRow
-              key={entry.id}
-              entry={entry}
-              isCopied={copiedId === entry.id}
-              isLast={idx === filtered.length - 1}
-              onSpeak={() => handleSpeak(entry)}
-              onCopy={() => { void handleCopy(entry); }}
-              onDelete={() => handleDelete(entry.id)}
-            />
-          ))}
-        </ScrollView>
+        days.map(([day, items]) => (
+          <View key={day} style={styles.day}>
+            <ThemedText type="caption2" color="textSecondary" style={styles.dayLabel}>
+              {day.toUpperCase()}
+            </ThemedText>
+            <View style={[styles.group, { backgroundColor: theme.surface }]}>
+              {items.map((entry, index) => (
+                <View key={entry.id}>
+                  {index > 0 ? (
+                    <View
+                      style={[styles.divider, { backgroundColor: theme.separator }]}
+                    />
+                  ) : null}
+                  <HistoryRow
+                    entry={entry}
+                    language={language}
+                    copied={copiedId === entry.id}
+                    onSpeak={() =>
+                      speaker.speak(
+                        { text: entry.text, match: entry.match },
+                        SettingsStore.get().speechLanguage,
+                      )
+                    }
+                    onCopy={() => void copy(entry)}
+                    onDelete={() => HistoryStore.deleteEntry(entry.id)}
+                  />
+                </View>
+              ))}
+            </View>
+          </View>
+        ))
       )}
-    </View>
+    </Screen>
   );
 }
 
 function HistoryRow({
   entry,
-  isCopied,
-  isLast,
+  language,
+  copied,
   onSpeak,
   onCopy,
   onDelete,
 }: {
   entry: HistoryEntry;
-  isCopied: boolean;
-  isLast: boolean;
+  language: SpeechLanguage;
+  copied: boolean;
   onSpeak: () => void;
   onCopy: () => void;
   onDelete: () => void;
 }) {
   const theme = useTheme();
-
-  const time = new Date(entry.timestamp).toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-  const date = new Date(entry.timestamp).toLocaleDateString([], {
-    month: 'short',
-    day: 'numeric',
-  });
+  const meaning = entry.match?.entry;
+  const shown = meaning === undefined ? null : present(meaning, language);
 
   return (
-    <View style={[styles.row, !isLast && { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.border }]}>
-      <View style={styles.rowMain}>
-        <View style={styles.rowText}>
-          <ThemedText type="default" style={{ fontWeight: '600' }}>{entry.text}</ThemedText>
-          {entry.match?.entry && (
-            <View style={styles.translations}>
-              <ThemedText type="small" themeColor="textSecondary">
-                {entry.match.entry.amharic}
-              </ThemedText>
-              <ThemedText type="label" themeColor="textTertiary">
-                ·
-              </ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">
-                {entry.match.entry.oromo}
-              </ThemedText>
-            </View>
-          )}
-        </View>
-        <ThemedText type="label" themeColor="textTertiary">
-          {date}, {time}
+    <View style={styles.row}>
+      <View style={styles.rowText}>
+        {shown !== null ? (
+          <ThemedText type="title3" ethiopic={shown.lead.ethiopic} numberOfLines={1}>
+            {shown.lead.text}
+          </ThemedText>
+        ) : null}
+        <ThemedText
+          type={shown !== null ? 'subhead' : 'headline'}
+          color={shown !== null ? 'textSecondary' : 'text'}
+          ethiopic={shown?.rest[0].ethiopic}
+          numberOfLines={2}>
+          {shown !== null ? `${entry.text} · ${shown.rest[0].text}` : entry.text}
+        </ThemedText>
+        <ThemedText type="footnote" color="textSecondary">
+          {new Date(entry.timestamp).toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+          })}
         </ThemedText>
       </View>
 
-      {/* Actions */}
       <View style={styles.rowActions}>
-        <ActionBtn
-          icon="volume-2"
-          label="Speak"
-          color={theme.textSecondary}
-          onPress={onSpeak}
-        />
-        <ActionBtn
-          icon={isCopied ? 'check' : 'copy'}
-          label={isCopied ? 'Copied' : 'Copy'}
-          color={isCopied ? theme.success : theme.textSecondary}
+        <RowAction icon="volume-2" label="Speak" onPress={onSpeak} />
+        <RowAction
+          icon={copied ? 'check' : 'copy'}
+          label={copied ? 'Copied' : 'Copy'}
+          tint={copied ? theme.live : undefined}
           onPress={onCopy}
         />
-        <ActionBtn
-          icon="trash"
-          label="Delete"
-          color={theme.danger}
-          onPress={onDelete}
-        />
+        <RowAction icon="trash" label="Delete" tint={theme.danger} onPress={onDelete} />
       </View>
     </View>
   );
 }
 
-function ActionBtn({
+function RowAction({
   icon,
   label,
-  color,
   onPress,
+  tint,
 }: {
   icon: React.ComponentProps<typeof Icon>['name'];
   label: string;
-  color: string;
   onPress: () => void;
+  tint?: string;
 }) {
   const theme = useTheme();
   return (
@@ -223,95 +211,89 @@ function ActionBtn({
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
+      hitSlop={6}
       style={({ pressed }) => [
-        styles.actionBtn,
-        { backgroundColor: theme.surfaceInteractive },
-        pressed && styles.pressed,
+        styles.rowAction,
+        { backgroundColor: pressed ? theme.surfaceActive : theme.surfaceRaised },
       ]}>
-      <Icon name={icon} size={14} color={color} />
+      <Icon name={icon} size={16} color={tint ?? theme.textSecondary} strokeWidth={2} />
     </Pressable>
   );
 }
 
+/** Today / Yesterday / a date, so the label answers the question directly. */
+function groupByDay(entries: HistoryEntry[]): Array<[string, HistoryEntry[]]> {
+  const today = new Date().toDateString();
+  const yesterday = new Date(Date.now() - 86_400_000).toDateString();
+
+  const buckets = new Map<string, HistoryEntry[]>();
+  for (const entry of entries) {
+    const stamp = new Date(entry.timestamp).toDateString();
+    const label =
+      stamp === today
+        ? 'Today'
+        : stamp === yesterday
+          ? 'Yesterday'
+          : new Date(entry.timestamp).toLocaleDateString([], {
+              month: 'long',
+              day: 'numeric',
+            });
+    const list = buckets.get(label) ?? [];
+    list.push(entry);
+    buckets.set(label, list);
+  }
+  return [...buckets.entries()];
+}
+
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-  },
-  header: {
-    paddingHorizontal: Spacing.three,
-    paddingBottom: Spacing.three,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    gap: Spacing.three,
-  },
-  headerRow: {
+  search: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  clearBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.one,
-    minHeight: MinTouchTarget,
-    paddingHorizontal: Spacing.two,
-  },
-  searchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    borderRadius: Radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: Spacing.twoHalf,
-    height: 44,
+    gap: Space.sm,
+    height: 38,
+    paddingHorizontal: Space.md,
+    borderRadius: Radius.chip,
   },
   searchInput: {
     flex: 1,
-    fontSize: 15,
+    fontSize: 17,
     height: '100%',
+    padding: 0,
   },
-  list: {
-    flex: 1,
+  day: {
+    gap: Space.sm,
   },
-  empty: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.three,
-    padding: Spacing.four,
+  dayLabel: {
+    paddingHorizontal: Space.lg,
+  },
+  group: {
+    borderRadius: Radius.card,
+    overflow: 'hidden',
+  },
+  divider: {
+    height: StyleSheet.hairlineWidth,
+    marginLeft: Space.lg,
   },
   row: {
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.twoHalf,
-    gap: Spacing.two,
-  },
-  rowMain: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: Spacing.two,
-    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: Space.md,
+    minHeight: HIT,
+    padding: Space.lg,
   },
   rowText: {
     flex: 1,
-    gap: 3,
-  },
-  translations: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    flexWrap: 'wrap',
+    gap: 2,
   },
   rowActions: {
     flexDirection: 'row',
-    gap: Spacing.two,
+    gap: Space.sm,
   },
-  actionBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: Radius.sm,
+  rowAction: {
+    width: 34,
+    height: 34,
+    borderRadius: Radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  pressed: {
-    opacity: 0.7,
   },
 });

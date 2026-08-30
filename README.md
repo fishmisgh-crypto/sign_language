@@ -3,9 +3,10 @@
 **HandSign** is a camera-based, hardware-free sign language translation application. It uses smartphone video to recognize handshapes and hand movements with instant speech synthesis in English, Amharic fidel, and Afaan Oromo.
 
 **Current Status:**
-- ✅ **Web**: Fully functional (all features)
-- ⏳ **Android**: Native integration in progress
-- ⏳ **iOS**: Not yet started
+- ✅ **Android**: Full on-device pipeline. MediaPipe hand tracking runs in a local
+  native module (`mobile/modules/hand-landmarks`) as a VisionCamera frame processor.
+- ✅ **Web**: Full pipeline, with MediaPipe Hands loaded from CDN.
+- ⏳ **iOS**: Camera path not implemented. The app says so rather than degrading silently.
 
 ---
 
@@ -22,17 +23,17 @@
                │
       ┌────────┴───────────────────────────┐
       ▼                                    ▼
-[ Static Alphabet Classifier ]    [ MotionTracker (T=32 Sliding Window) ]
+[ Static Alphabet Classifier ]    [ MotionTracker (movement burst → resample to T=32) ]
 (Dense 63 → 256 → 128 → 64 → 28)           │ (Displacement Velocity ≥ 0.018)
       │                                    ▼
       │                          [ 1D Temporal CNN Classifier ]
       │                          (Conv1D → Pool → Conv1D → GAP → Dense → 6)
       │                                    │
       ▼                                    ▼
-[ LetterGate (Static Smoothing) ]  [ TemporalGate (Sequence Smoothing) ]
+[ LetterGate (Static Smoothing) ]  [ TemporalGate (proposes; never auto-commits) ]
       └────────┬───────────────────────────┘
                ▼
-[ SpellingBuffer (A–Z, DEL, SPACE + Dynamic Word Commits) ]
+[ SpellingBuffer (A–Z, DEL, SPACE + tap-accepted whole words) ]
                │
                ▼
 [ Trilingual Dictionary Matching (English ↔ Amharic ↔ Afaan Oromo) ]

@@ -24,17 +24,17 @@ export type {
 /** 40 curated words in English, Amharic and Afaan Oromo. */
 export const VOCABULARY: readonly VocabularyEntry[] = VOCABULARY_DATA;
 
-/** 7 preset sentences. None verified by a native speaker — see `verified`. */
+/** Ready-made sentences, for when signing letter by letter is too slow. */
 export const PHRASES: readonly Phrase[] = PHRASES_DATA;
 
 /** 32 dictionary entries: the 26 letters plus word signs. */
 export const SIGNS: readonly SignDefinition[] = SIGNS_DATA;
 
 /**
- * Whether the camera can actually check this sign.
+ * Whether the camera can check this sign in practice.
  *
- * Checks if the sign is in the static manual alphabet (A-Z) or in the
- * verified temporal sign vocabulary (boy, bye, close, dad, drink, finish).
+ * The course teaches more than the camera grades, deliberately: letting a temporary
+ * limit decide the syllabus would make the product smaller than the subject.
  */
 export function isRecognizable(sign: SignDefinition): boolean {
   if (sign.category === 'Alphabet') return true;

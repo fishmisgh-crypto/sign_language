@@ -1,0 +1,33 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.handlandmarks'
+version = '1.0.0'
+
+android {
+  namespace 'expo.modules.handlandmarks'
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+dependencies {
+  // VisionCamera supplies the Frame / FrameProcessorPlugin base classes. compileOnly
+  // because the app module already links the real implementation — linking it twice
+  // would duplicate the JNI registration.
+  compileOnly project(':react-native-vision-camera')
+
+  // VisionCamera's `Frame` wraps a CameraX `ImageProxy`, and `compileOnly` does not
+  // carry transitive dependencies — so the type has to be named here or the plugin
+  // cannot see the very object it is handed. The version matches the resolution
+  // strategy the root build.gradle forces across every module.
+  compileOnly 'androidx.camera:camera-core:1.5.0-alpha03'
+
+  // The hand tracker. Ships prebuilt .so files, so there is no NDK compile step here
+  // (which matters: a broken NDK on the build machine would otherwise surface as a
+  // CMake configure failure in an unrelated module).
+  implementation 'com.google.mediapipe:tasks-vision:0.10.14'
+}

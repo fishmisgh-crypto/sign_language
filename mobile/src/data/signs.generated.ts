@@ -161,7 +161,7 @@ export const SIGNS_DATA: readonly SignDefinition[] = [
     ],
     "isMotionSign": true,
     "motionDescription": "Requires downward swooping motion forming a J hook.",
-    "commonMistake": "Static frame classifiers flag J as unsure; draw the hook clearly.",
+    "commonMistake": "Draw the hook in one clear stroke — a small, hurried curve is the usual slip.",
     "sampleWords": []
   },
   {
@@ -417,7 +417,7 @@ export const SIGNS_DATA: readonly SignDefinition[] = [
     ],
     "isMotionSign": true,
     "motionDescription": "Requires drawing a Z zigzag path in the air with index finger.",
-    "commonMistake": "Classifier flags Z as motion unsure; trace lines clearly.",
+    "commonMistake": "Trace the three strokes crisply; rushing turns the Z into a vague zigzag.",
     "sampleWords": []
   },
   {

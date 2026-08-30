@@ -1,17 +1,17 @@
 {
   "expo": {
-    "name": "HandSign",
-    "slug": "handsign",
+    "name": "ESLT",
+    "slug": "eslt",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "handsign",
+    "scheme": "eslt",
     "userInterfaceStyle": "dark",
     "ios": {
       "icon": "./assets/images/icon.png",
       "supportsTablet": true,
       "infoPlist": {
-        "NSCameraUsageDescription": "HandSign uses your device camera for real-time, on-device sign language recognition."
+        "NSCameraUsageDescription": "ESLT reads sign language through your camera. Everything stays on your phone."
       }
     },
     "android": {
@@ -45,7 +45,7 @@
       [
         "react-native-vision-camera",
         {
-          "cameraPermission": "HandSign uses your device camera for real-time, on-device sign language recognition.",
+          "cameraPermission": "ESLT reads sign language through your camera. Everything stays on your phone.",
           "enableFrameProcessor": true,
           "disableFrameProcessorDuringRecording": false
         }
@@ -57,13 +57,17 @@
             "minSdkVersion": 24,
             "compileSdkVersion": 35,
             "targetSdkVersion": 35,
-            "newArchEnabled": true
+            "newArchEnabled": true,
+            "extraMavenRepos": [],
+            "extraProguardRules": "# MediaPipe resolves protobuf fields reflectively. R8 renames them, nothing fails\n# at compile or link time, every debug build works, and it surfaces once at\n# runtime in release as: 'Field platform_ for zf0 not found'.\n-keep class com.google.mediapipe.** { *; }\n-keep class com.google.protobuf.** { *; }\n-keepclassmembers class * extends com.google.protobuf.GeneratedMessageLite { <fields>; }\n# TensorFlow Lite is reached through JNI, so its names must survive too.\n-keep class org.tensorflow.lite.** { *; }\n-keep class com.google.android.odml.** { *; }\n# VisionCamera looks the frame processor plugin up by name at runtime.\n-keep class expo.modules.handlandmarks.** { *; }\n-keep class com.mrousavy.camera.frameprocessors.** { *; }",
+            "enableProguardInReleaseBuilds": true
           },
           "ios": {
             "newArchEnabled": true
           }
         }
-      ]
+      ],
+      "./plugins/with-handsign-android"
     ],
     "experiments": {
       "typedRoutes": true,

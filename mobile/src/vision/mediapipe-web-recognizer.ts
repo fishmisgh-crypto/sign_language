@@ -16,6 +16,9 @@ import type {
   Recognizer,
 } from './recognizer.ts';
 
+/** Must match the id the Stage gives its <video>. */
+export const PREVIEW_ELEMENT_ID = 'handsign-preview';
+
 class CameraUnavailableError extends Error {
   constructor(message: string) {
     super(message);
@@ -81,12 +84,22 @@ export class MediaPipeWebRecognizer implements Recognizer {
 
       this.stream = await navigator.mediaDevices.getUserMedia(constraints);
 
-      // Create video element for feeding detector
-      this.videoElement = document.createElement('video');
+      // Prefer the element the Stage mounted, so the user can actually see
+      // themselves. The previous version always created a detached element and
+      // never attached it, so the browser showed a black rectangle with a
+      // skeleton floating on it and no way to tell whether framing was the
+      // problem. The detached element remains the fallback because detection has
+      // to work even if the layout has not mounted yet.
+      this.videoElement = this.findPreviewElement() ?? document.createElement('video');
       this.videoElement.playsInline = true;
       this.videoElement.muted = true;
       this.videoElement.srcObject = this.stream;
       await this.videoElement.play();
+
+      // The Stage may mount its element a frame or two after the recognizer
+      // starts. Adopt it when it appears rather than leaving the user staring at
+      // a black stage for the rest of the session.
+      this.watchForPreviewElement();
 
       // Ensure MediaPipe Hands scripts are loaded
       await this.loadMediaPipeScripts();
@@ -169,13 +182,17 @@ export class MediaPipeWebRecognizer implements Recognizer {
     // 1. Static alphabet neural classification
     const probabilities = classifyLandmarks(normalized);
 
-    // 2. Motion tracking & temporal window accumulation
-    const { mode, velocity, windowFilled, sequenceTensor } =
-      this.motionTracker.pushFrame(normalized);
+    // 2. Motion tracking. A temporal reading only exists once a whole movement
+    //    has been captured and resampled — see the note in `motion-tracker.ts`.
+    const { mode, velocity, completedBurst } = this.motionTracker.pushFrame(normalized);
 
     let temporalProbabilities: Float32Array | undefined;
-    if (mode === 'dynamic' && windowFilled) {
-      temporalProbabilities = classifyTemporalSequence(sequenceTensor);
+    if (completedBurst !== null) {
+      try {
+        temporalProbabilities = classifyTemporalSequence(completedBurst);
+      } catch {
+        temporalProbabilities = undefined;
+      }
     }
 
     const prediction: Prediction = {
@@ -206,6 +223,40 @@ export class MediaPipeWebRecognizer implements Recognizer {
     });
   }
 
+  /** The element the Stage renders, when it is on screen. */
+  private findPreviewElement(): HTMLVideoElement | null {
+    if (typeof document === 'undefined') return null;
+    return document.getElementById(PREVIEW_ELEMENT_ID) as HTMLVideoElement | null;
+  }
+
+  private watchForPreviewElement(): void {
+    let attempts = 0;
+    const timer = setInterval(() => {
+      attempts += 1;
+      const mounted = this.findPreviewElement();
+
+      if (!this.running || attempts > 20) {
+        clearInterval(timer);
+        return;
+      }
+      if (mounted === null || mounted === this.videoElement || this.stream === null) return;
+
+      clearInterval(timer);
+      const previous = this.videoElement;
+      mounted.playsInline = true;
+      mounted.muted = true;
+      mounted.srcObject = this.stream;
+      void mounted.play();
+      this.videoElement = mounted;
+
+      // Release the throwaway element, but never the one the layout owns.
+      if (previous !== null && previous !== mounted) {
+        previous.srcObject = null;
+        previous.remove();
+      }
+    }, 100);
+  }
+
   async stop(): Promise<void> {
     this.running = false;
 
@@ -221,7 +272,9 @@ export class MediaPipeWebRecognizer implements Recognizer {
 
     if (this.videoElement) {
       this.videoElement.srcObject = null;
-      this.videoElement.remove();
+      // Only remove an element we created. Removing the Stage's own element would
+      // leave React holding a reference to a node no longer in the document.
+      if (this.videoElement.id !== PREVIEW_ELEMENT_ID) this.videoElement.remove();
       this.videoElement = null;
     }
 

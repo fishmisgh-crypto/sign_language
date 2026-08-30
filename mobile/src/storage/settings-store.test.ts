@@ -8,23 +8,36 @@ beforeEach(() => {
 });
 
 test('SettingsStore initializes with defaults', () => {
-  const s = SettingsStore.get();
-  assert.equal(s.minConfidence, DEFAULT_SETTINGS.minConfidence);
-  assert.equal(s.speechLanguage, DEFAULT_SETTINGS.speechLanguage);
-  assert.equal(s.onboardingCompleted, false);
+  const settings = SettingsStore.get();
+  assert.equal(settings.readingSpeed, DEFAULT_SETTINGS.readingSpeed);
+  assert.equal(settings.speechLanguage, DEFAULT_SETTINGS.speechLanguage);
+  assert.equal(settings.onboardingCompleted, false);
 });
 
 test('SettingsStore updates partial settings', () => {
-  SettingsStore.update({ minConfidence: 0.85, onboardingCompleted: true });
-  const s = SettingsStore.get();
-  assert.equal(s.minConfidence, 0.85);
-  assert.equal(s.onboardingCompleted, true);
-  assert.equal(s.speechLanguage, DEFAULT_SETTINGS.speechLanguage);
+  SettingsStore.update({ readingSpeed: 'quick', onboardingCompleted: true });
+  const settings = SettingsStore.get();
+  assert.equal(settings.readingSpeed, 'quick');
+  assert.equal(settings.onboardingCompleted, true);
+  // An untouched key keeps its value: `update` patches, it does not replace.
+  assert.equal(settings.speechLanguage, DEFAULT_SETTINGS.speechLanguage);
 });
 
 test('SettingsStore reset restores defaults', () => {
-  SettingsStore.update({ minConfidence: 0.9 });
-  assert.equal(SettingsStore.get().minConfidence, 0.9);
+  SettingsStore.update({ readingSpeed: 'relaxed' });
+  assert.equal(SettingsStore.get().readingSpeed, 'relaxed');
   SettingsStore.reset();
-  assert.equal(SettingsStore.get().minConfidence, DEFAULT_SETTINGS.minConfidence);
+  assert.equal(SettingsStore.get().readingSpeed, DEFAULT_SETTINGS.readingSpeed);
+});
+
+test('subscribers hear every change, starting with the current value', () => {
+  const seen: string[] = [];
+  const unsubscribe = SettingsStore.subscribe((s) => seen.push(s.readingSpeed));
+
+  SettingsStore.update({ readingSpeed: 'quick' });
+  SettingsStore.update({ readingSpeed: 'relaxed' });
+  unsubscribe();
+  SettingsStore.update({ readingSpeed: 'steady' });
+
+  assert.deepEqual(seen, [DEFAULT_SETTINGS.readingSpeed, 'quick', 'relaxed']);
 });

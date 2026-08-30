@@ -4,10 +4,7 @@
  * Supports both static handshape alphabet classification and real-time
  * temporal sequence sign recognition.
  */
-import { Platform } from 'react-native';
 import type { Handedness } from './landmarks.ts';
-import { MediaPipeWebRecognizer } from './mediapipe-web-recognizer.ts';
-import { AndroidNativeRecognizer, iOSNativeRecognizer } from './android-native-recognizer.ts';
 
 /** A hand the pipeline found and classified. */
 export type HandObservation = {
@@ -81,30 +78,49 @@ export class RecognizerUnavailableError extends Error {
   }
 }
 
+function getPlatformOS(): string {
+  if (typeof process !== 'undefined' && process.versions?.node) {
+    return 'node';
+  }
+
+  try {
+    return require('react-native').Platform.OS;
+  } catch {
+    return 'unknown';
+  }
+}
+
 /**
- * Produce the production recognizer for this platform, or throw.
+ * The production recognizer for this platform, or a thrown explanation.
  *
- * Platform selection logic:
- * - Web: Use MediaPipe Hands JavaScript API (browser-based)
- * - Android: Use MediaPipe Tasks Vision native detector
- * - iOS: Use MediaPipe Tasks Vision native detector
+ * Deliberately throws rather than degrading. An earlier version fell back to a
+ * recognizer that emitted `hand: null` forever, which looks exactly like a working
+ * camera that cannot see a hand — so a missing native plugin presented as "your
+ * signing is not being recognised" and cost hours to trace. `RecognizerUnavailableError`
+ * carries a message the Translate screen shows verbatim.
  */
 export function createRecognizer(facing: CameraFacing = 'front'): Recognizer {
-  // Native platforms take priority
-  if (Platform.OS === 'android') {
-    return new AndroidNativeRecognizer(facing);
+  const platformOS = getPlatformOS();
+
+  if (platformOS === 'android') {
+    const { NativeRecognizer } =
+      require('./android-native-recognizer.ts') as typeof import('./android-native-recognizer.ts');
+    return new NativeRecognizer(facing);
   }
 
-  if (Platform.OS === 'ios') {
-    return new iOSNativeRecognizer(facing);
+  if (platformOS === 'ios') {
+    throw new RecognizerUnavailableError(
+      'On-device recognition is Android-only in this build. The iOS detector is not shipped yet.',
+    );
   }
 
-  // Fall back to web
   if (
     typeof window !== 'undefined' &&
     typeof navigator !== 'undefined' &&
     typeof navigator.mediaDevices?.getUserMedia === 'function'
   ) {
+    const { MediaPipeWebRecognizer } =
+      require('./mediapipe-web-recognizer.ts') as typeof import('./mediapipe-web-recognizer.ts');
     return new MediaPipeWebRecognizer(facing);
   }
 

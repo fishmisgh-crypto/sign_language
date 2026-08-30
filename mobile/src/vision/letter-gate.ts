@@ -1,19 +1,17 @@
 /**
- * Turns a stream of per-frame predictions into the few letters the user
- * actually meant.
+ * Turns a stream of per-frame readings into the few letters somebody actually meant.
  *
- * The classifier runs many times a second and is 93% accurate on one signer in
- * one room. Committing its raw argmax would produce a stream of noise. The gate
- * is what makes the difference between a demo and something usable, and every
- * constant here is a product decision rather than a tuning knob:
+ * The reader runs many times a second. Committing its raw best guess would produce a
+ * stream of noise, so a reading has to be confident and hold still before it counts.
+ * Every constant here is a feel decision rather than a tuning knob:
  *
- *   - a letter must be confident, and stay the same across several frames,
- *     because a wrong letter costs far more than a slow one;
- *   - after committing, the hand must visibly leave the pose before the same
- *     letter can commit again, so holding still does not spell "AAAAA" while
- *     genuine double letters remain possible;
- *   - J and Z are never committed, because they are strokes through the air and
- *     a static classifier cannot honestly resolve them.
+ *   - a shape must be held, because a wrong letter costs far more than a slow one,
+ *     and a hand passing between two positions travels through a third;
+ *   - after one letter lands, the hand has to visibly leave that shape before the
+ *     same letter can land again, so holding still does not spell "AAAAA" while a
+ *     genuine double letter stays possible;
+ *   - the two letters that are drawn through the air are never committed on their
+ *     own, because a single moment cannot tell them apart from where they started.
  */
 import { LABELS, MOTION_LABELS } from './contract.generated.ts';
 import type { Label } from './contract.generated.ts';
@@ -30,13 +28,35 @@ export type GateConfig = {
 };
 
 export const DEFAULT_GATE_CONFIG: GateConfig = {
-  // 0.72 sits above the model's confident-but-wrong band on the weak classes
-  // (N at 0.44 recall, M and R near 0.79) without rejecting good frames.
   minConfidence: 0.72,
-  framesToCommit: 3,
-  refractoryMs: 600,
+  /**
+   * Frames of agreement before a letter lands.
+   *
+   * The reader runs at 12fps, so this is two-thirds of a second of holding the same
+   * shape — about the pace of someone spelling deliberately to a person who is
+   * reading along. Three frames was a quarter-second, which committed letters out of
+   * the blur of a hand still on its way somewhere.
+   */
+  framesToCommit: 8,
+  /**
+   * Quiet time after a letter lands. Long enough that the hand travelling to the
+   * next shape cannot trip a reading on the way.
+   */
+  refractoryMs: 850,
   motionLabels: MOTION_LABELS,
 };
+
+/**
+ * Named speeds, because the right pace is personal: a fluent signer and someone
+ * spelling their first word want very different holds.
+ */
+export const GATE_SPEEDS = {
+  relaxed: { framesToCommit: 12, refractoryMs: 1100, minConfidence: 0.78 },
+  steady: { framesToCommit: 8, refractoryMs: 850, minConfidence: 0.72 },
+  quick: { framesToCommit: 5, refractoryMs: 600, minConfidence: 0.68 },
+} as const;
+
+export type GateSpeed = keyof typeof GATE_SPEEDS;
 
 export type GateDecision =
   /** Nothing confident on screen. */
@@ -55,11 +75,11 @@ export type UnsureReason =
   | 'low-confidence';
 
 /**
- * How long a sub-threshold but stable label is shown before the gate admits it
- * cannot read it. Without this the user gets no feedback at all on the letters
- * the model is worst at, which reads as the camera being broken.
+ * How long a steady but sub-threshold reading is shown before it is offered for a
+ * tap instead. Without this the hardest shapes produce no feedback at all, which
+ * reads as the camera having stopped.
  */
-const UNSURE_AFTER_FRAMES = 6;
+export const UNSURE_AFTER_FRAMES = 10;
 
 export class LetterGate {
   private readonly config: GateConfig;

@@ -1,351 +1,393 @@
-/**
- * Interactive Real-Time Practice Mode.
- *
- * Evaluates live user signing against target signs (both static handshapes
- * and dynamic motion gestures) using on-device neural landmark classification.
- */
 import { Image } from 'expo-image';
-import { SIGN_ILLUSTRATIONS } from '@/data/illustrations.generated';
-import { useRouter, useLocalSearchParams } from 'expo-router';
-import React, { useState, useEffect, useMemo } from 'react';
-import { View, StyleSheet, Pressable } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as Haptics from 'expo-haptics';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { PermissionGate, Stage, type StageState } from '@/components/translate/stage';
 import { Icon } from '@/components/ui/icon';
-import { DirectionPill, Stage } from '@/components/translate/stage';
-import { SIGNS, illustrationName, isRecognizable } from '@/data/content';
-import { useTheme } from '@/hooks/use-theme';
-import { Spacing, Radius } from '@/constants/theme';
+import { HIT, Radius, Space } from '@/constants/theme';
+import { illustrationName, isRecognizable, SIGNS } from '@/data/content';
+import { SIGN_ILLUSTRATIONS } from '@/data/illustrations.generated';
+import { useLayout } from '@/hooks/use-layout';
 import { useRecognitionSession } from '@/hooks/use-recognition-session';
-import { createRecognizer, type CameraFacing } from '@/vision/recognizer';
-import { MockRecognizer, scriptFrom } from '@/vision/mock-recognizer';
+import { useTheme } from '@/hooks/use-theme';
+import { ProgressStore } from '@/storage/progress-store';
+import { SettingsStore } from '@/storage/settings-store';
+import type { NativeRecognizer } from '@/vision/android-native-recognizer.ts';
+import { useCameraFrameProcessor } from '@/vision/native-camera.ts';
+import {
+  RecognizerUnavailableError,
+  createRecognizer,
+  type CameraFacing,
+  type Recognizer,
+} from '@/vision/recognizer';
 
-// Use the shared generated map keyed by @/assets aliases, which Metro can resolve.
+type PermissionStatus = 'granted' | 'undetermined' | 'denied';
 
+/**
+ * Practice: hold a sign, and the camera tells you when you have it.
+ *
+ * The camera starts once and lives for the whole session. Moving to the next sign is
+ * ordinary state — an earlier version rebuilt the reader inside an effect keyed on
+ * the target, so every "next" tore down and restarted the camera.
+ */
 export default function PracticeScreen() {
   const router = useRouter();
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
+  const { margin, top, bottom } = useLayout();
   const params = useLocalSearchParams<{ id?: string }>();
 
-  // Filter only recognizable signs (static alphabet + verified temporal signs)
-  const practiceSigns = useMemo(() => SIGNS.filter(isRecognizable), []);
+  const signs = useMemo(() => SIGNS.filter(isRecognizable), []);
 
-  const initialIndex = useMemo(() => {
-    if (!params.id) return 0;
-    const found = practiceSigns.findIndex((s) => s.id.toUpperCase() === params.id?.toUpperCase());
+  const [index, setIndex] = useState(() => {
+    if (params.id === undefined) return 0;
+    const found = signs.findIndex((s) => s.id.toUpperCase() === params.id?.toUpperCase());
     return found >= 0 ? found : 0;
-  }, [params.id, practiceSigns]);
-
-  const [currentIndex, setCurrentIndex] = useState(initialIndex);
-  const currentSign = practiceSigns[currentIndex] || practiceSigns[0];
-  const targetLetter = currentSign.id.toUpperCase();
+  });
 
   const [facing, setFacing] = useState<CameraFacing>('front');
-  const [recognizer, setRecognizer] = useState<any>(null);
-  const [matched, setMatched] = useState(false);
-  const [score, setScore] = useState(0);
+  const [recognizer, setRecognizer] = useState<Recognizer | null>(null);
+  const [unavailable, setUnavailable] = useState<string | null>(null);
+  const [permission, setPermission] = useState<PermissionStatus>('granted');
+  const [cleared, setCleared] = useState(false);
 
-  const { state } = useRecognitionSession(recognizer);
+  const sign = signs[index] ?? signs[0];
+  const target = sign.id.toUpperCase();
 
-  // Start camera on mount
+  const live = recognizer?.isLive ?? false;
+  const frameProcessor = useCameraFrameProcessor(
+    live ? (recognizer as NativeRecognizer) : null,
+    live,
+  );
+  const { state } = useRecognitionSession(recognizer, undefined, SettingsStore.get().readingSpeed);
+
   useEffect(() => {
-    try {
-      const rec = createRecognizer(facing);
-      setRecognizer(rec);
-    } catch {
-      // Fallback to simulated practice script
-      setRecognizer(new MockRecognizer(scriptFrom(`${targetLetter}..${targetLetter}..`), { loop: true }));
-    }
-  }, [facing, targetLetter]);
-
-  // Evaluate matching score against target
-  useEffect(() => {
-    // 1. Check static decision matching
-    if (state.decision.kind === 'holding' || state.decision.kind === 'commit') {
-      if (state.decision.label === targetLetter) {
-        const conf = state.decision.confidence || 0.85;
-        setScore(conf);
-        if (conf >= 0.7) {
-          setMatched(true);
-        }
-      } else {
-        setScore(0.2);
-        setMatched(false);
+    let cancelled = false;
+    void (async () => {
+      const status = await askCamera();
+      if (cancelled) return;
+      setPermission(status);
+      if (status !== 'granted') return;
+      try {
+        const next = createRecognizer(facing);
+        if (cancelled) return;
+        setRecognizer(next);
+        setUnavailable(null);
+      } catch (error) {
+        if (cancelled) return;
+        setRecognizer(null);
+        setUnavailable(
+          error instanceof RecognizerUnavailableError
+            ? error.message
+            : 'The camera could not be started.',
+        );
       }
-      return;
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [facing]);
+
+  /** How close the live reading is to the target. Nothing here flatters a near miss. */
+  const { score, matched } = useMemo(() => {
+    if (sign.category !== 'Alphabet' || sign.isMotionSign) {
+      if (state.wordSuggestion?.word === target) {
+        return { score: state.wordSuggestion.confidence, matched: true };
+      }
+      return { score: state.readingMotion ? 0.2 : 0, matched: false };
     }
+    const decision = state.decision;
+    if (decision.kind === 'idle' || decision.label !== target) return { score: 0, matched: false };
+    return {
+      score: decision.confidence,
+      matched: decision.kind === 'commit' || decision.kind === 'holding',
+    };
+  }, [state.decision, state.wordSuggestion, state.readingMotion, sign, target]);
 
-    // 2. Check temporal whole-word match
-    if (state.lastUtterance && state.lastUtterance.text.toUpperCase() === targetLetter) {
-      setScore(0.9);
-      setMatched(true);
-      return;
+  // Fires once per sign, on the transition into a match.
+  const wasMatched = useRef(false);
+  useEffect(() => {
+    if (matched && !wasMatched.current) {
+      setCleared(true);
+      ProgressStore.markLearned(sign.id);
+      if (Platform.OS !== 'web') {
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      }
     }
+    wasMatched.current = matched;
+  }, [matched, sign.id]);
 
-    setScore(0);
-    setMatched(false);
-  }, [state.decision, state.lastUtterance, targetLetter]);
+  const go = useCallback(
+    (delta: number) => {
+      wasMatched.current = false;
+      setCleared(false);
+      setIndex((prev) => (prev + delta + signs.length) % signs.length);
+    },
+    [signs.length],
+  );
 
-  const handleNext = () => {
-    setMatched(false);
-    setScore(0);
-    setCurrentIndex((prev) => (prev + 1) % practiceSigns.length);
-  };
+  if (permission !== 'granted' && Platform.OS !== 'web') {
+    return (
+      <PermissionGate
+        status={permission}
+        onRequest={() => void askCamera().then(setPermission)}
+        onOpenSettings={() => void Linking.openSettings()}
+      />
+    );
+  }
 
-  const handlePrev = () => {
-    setMatched(false);
-    setScore(0);
-    setCurrentIndex((prev) => (prev - 1 + practiceSigns.length) % practiceSigns.length);
-  };
-
-  const illustrationKey = illustrationName(currentSign);
-  const illustration = illustrationKey ? SIGN_ILLUSTRATIONS[illustrationKey] : null;
+  const art = illustrationName(sign);
+  const source = art === null ? null : SIGN_ILLUSTRATIONS[art];
+  const stageState: StageState = live ? 'live' : recognizer === null ? 'starting' : 'demo';
 
   return (
     <View style={[styles.root, { backgroundColor: theme.background }]}>
-      {/* Top HUD */}
-      <View style={[styles.topBar, { paddingTop: insets.top + Spacing.two, borderColor: theme.border }]}>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.back()}
-          style={({ pressed }) => [styles.navBtn, pressed && styles.pressed]}>
-          <Icon name="x" size={16} color={theme.text} />
-        </Pressable>
-        <ThemedText type="smallBold">Practice Mode</ThemedText>
-        <DirectionPill facing={facing} />
-      </View>
+      <Stage
+        state={stageState}
+        facing={facing}
+        landmarks={state.rawLandmarks}
+        decision={state.decision}
+        frameProcessor={frameProcessor}>
+        <View style={[styles.top, { paddingTop: top + Space.sm, paddingHorizontal: margin }]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close practice"
+            onPress={() => router.back()}
+            style={({ pressed }) => [
+              styles.circle,
+              { backgroundColor: pressed ? theme.scrimStrong : theme.scrim },
+            ]}>
+            <Icon name="x" size={18} color="#FFFFFF" strokeWidth={2.4} />
+          </Pressable>
 
-      {/* Target Sign Reference Card */}
-      <View style={[styles.targetCard, { backgroundColor: theme.surfacePrimary, borderColor: theme.border }]}>
-        {illustration && (
-          <Image source={illustration} style={styles.targetImage} contentFit="contain" />
-        )}
-        <View style={styles.targetDetails}>
-          <View style={styles.targetTitleRow}>
-            <ThemedText type="subtitle">
-              {currentSign.category === 'Alphabet' ? `Letter ${currentSign.title}` : currentSign.title}
+          <View style={[styles.counter, { backgroundColor: theme.scrim }]}>
+            <ThemedText type="subhead" style={{ color: '#FFFFFF' }}>
+              {index + 1} of {signs.length}
             </ThemedText>
-            <View
-              style={[
-                styles.statusBadge,
-                {
-                  backgroundColor: matched ? `${theme.brand}22` : `${theme.surfaceInteractive}`,
-                  borderColor: matched ? theme.brand : theme.border,
-                },
-              ]}>
-              <Icon
-                name={matched ? 'check' : 'target'}
-                size={12}
-                color={matched ? theme.brand : theme.textSecondary}
-              />
-              <ThemedText
-                type="label"
-                style={{ color: matched ? theme.brand : theme.textSecondary }}>
-                {matched
-                  ? 'MATCHED'
-                  : currentSign.isMotionSign
-                  ? 'PERFORM MOVEMENT'
-                  : 'HOLD POSE'}
-              </ThemedText>
-            </View>
           </View>
-          <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
-            {currentSign.cue}
-          </ThemedText>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Switch camera"
+            onPress={() => setFacing((f) => (f === 'front' ? 'back' : 'front'))}
+            style={({ pressed }) => [
+              styles.circle,
+              { backgroundColor: pressed ? theme.scrimStrong : theme.scrim },
+            ]}>
+            <Icon name="camera-flip" size={18} color="#FFFFFF" strokeWidth={2} />
+          </Pressable>
         </View>
-      </View>
 
-      {/* Live Camera Practice Viewport */}
-      <View style={styles.stageWrap}>
-        <Stage
-          live={recognizer?.isLive ?? false}
-          facing={facing}
-          landmarks={state.rawLandmarks}
-          placeholder="Camera initializing…">
-          {/* Match feedback banner */}
-          {matched && (
-            <View
-              style={[
-                styles.matchBanner,
-                { backgroundColor: `${theme.brand}ee`, borderColor: theme.brand },
-              ]}>
-              <Icon name="check" size={18} color="#FFFFFF" />
-              <ThemedText type="smallBold" style={{ color: '#FFFFFF' }}>
-                Great Job! Sign Recognized
-              </ThemedText>
-            </View>
-          )}
-
-          {/* Accuracy progress bar */}
-          <View style={styles.accuracyWrap}>
-            <View style={[styles.accuracyTrack, { backgroundColor: `${theme.surfaceInteractive}aa` }]}>
-              <View
-                style={[
-                  styles.accuracyFill,
-                  {
-                    width: `${Math.round(score * 100)}%`,
-                    backgroundColor: matched ? theme.brand : theme.textSecondary,
-                  },
-                ]}
-              />
-            </View>
+        {cleared ? (
+          <View style={[styles.banner, { backgroundColor: theme.live }]}>
+            <Icon name="check" size={17} color={theme.onTint} strokeWidth={3} />
+            <ThemedText type="headline" style={{ color: theme.onTint }}>
+              {sign.title} — got it
+            </ThemedText>
           </View>
-        </Stage>
-      </View>
+        ) : null}
+      </Stage>
 
-      {/* Bottom Practice Controls */}
       <View
         style={[
-          styles.bottomControls,
-          { paddingBottom: insets.bottom + Spacing.three, backgroundColor: theme.surfacePrimary, borderColor: theme.border },
+          styles.panel,
+          {
+            backgroundColor: theme.background,
+            borderTopColor: theme.separator,
+            paddingHorizontal: margin,
+            paddingBottom: bottom + Space.sm,
+          },
         ]}>
-        <Pressable
-          accessibilityRole="button"
-          onPress={handlePrev}
-          style={({ pressed }) => [styles.ctrlBtn, { backgroundColor: theme.surfaceInteractive }, pressed && styles.pressed]}>
-          <Icon name="arrow-right" size={16} color={theme.text} style={{ transform: [{ rotate: '180deg' }] }} />
-          <ThemedText type="smallBold">Previous</ThemedText>
-        </Pressable>
+        <View style={styles.prompt}>
+          <View style={[styles.promptArt, { backgroundColor: theme.surface }]}>
+            {source === null || source === undefined ? (
+              <ThemedText type="title2">{sign.title.slice(0, 2)}</ThemedText>
+            ) : (
+              <Image source={source} style={styles.promptImage} contentFit="contain" />
+            )}
+          </View>
 
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => setFacing((f) => (f === 'front' ? 'back' : 'front'))}
-          style={({ pressed }) => [styles.flipBtn, { backgroundColor: theme.surfaceInteractive }, pressed && styles.pressed]}>
-          <Icon name="camera-flip" size={18} color={theme.brand} />
-        </Pressable>
+          <View style={styles.promptText}>
+            <ThemedText type="title3">{sign.title}</ThemedText>
+            <ThemedText type="subhead" color="textSecondary" numberOfLines={2}>
+              {sign.cue}
+            </ThemedText>
+          </View>
+        </View>
 
-        <Pressable
-          accessibilityRole="button"
-          onPress={handleNext}
-          style={({ pressed }) => [
-            styles.ctrlBtn,
-            styles.nextBtn,
-            { backgroundColor: matched ? theme.brand : theme.surfaceInteractive },
-            pressed && styles.pressed,
-          ]}>
-          <ThemedText type="smallBold" style={{ color: matched ? '#080C14' : theme.text }}>
-            Next Sign
+        <View style={[styles.meterTrack, { backgroundColor: theme.surface }]}>
+          <View
+            style={[
+              styles.meterFill,
+              {
+                width: `${Math.round(Math.min(1, score) * 100)}%`,
+                backgroundColor: matched ? theme.live : theme.tint,
+              },
+            ]}
+          />
+        </View>
+
+        {unavailable !== null ? (
+          <ThemedText type="footnote" color="textSecondary">
+            {unavailable}
           </ThemedText>
-          <Icon name="arrow-right" size={16} color={matched ? '#080C14' : theme.text} />
-        </Pressable>
+        ) : null}
+
+        <View style={styles.controls}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Previous sign"
+            onPress={() => go(-1)}
+            style={({ pressed }) => [
+              styles.nav,
+              { backgroundColor: pressed ? theme.surfaceActive : theme.surface },
+            ]}>
+            <Icon name="chevron-left" size={20} color={theme.text} strokeWidth={2.4} />
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Next sign"
+            onPress={() => go(1)}
+            style={({ pressed }) => [
+              styles.next,
+              {
+                backgroundColor: cleared
+                  ? pressed
+                    ? theme.tintPressed
+                    : theme.tint
+                  : pressed
+                    ? theme.surfaceActive
+                    : theme.surface,
+              },
+            ]}>
+            <ThemedText type="headline" style={{ color: cleared ? theme.onTint : theme.text }}>
+              Next sign
+            </ThemedText>
+            <Icon
+              name="arrow-right"
+              size={17}
+              color={cleared ? theme.onTint : theme.text}
+              strokeWidth={2.2}
+            />
+          </Pressable>
+        </View>
       </View>
     </View>
   );
+}
+
+async function askCamera(): Promise<PermissionStatus> {
+  if (Platform.OS === 'web') return 'granted';
+  try {
+    const { Camera } =
+      require('react-native-vision-camera') as typeof import('react-native-vision-camera');
+    const current = Camera.getCameraPermissionStatus();
+    if (current === 'granted') return 'granted';
+    if (current === 'not-determined') {
+      return (await Camera.requestCameraPermission()) === 'granted' ? 'granted' : 'denied';
+    }
+    return 'denied';
+  } catch {
+    return 'granted';
+  }
 }
 
 const styles = StyleSheet.create({
   root: {
     flex: 1,
   },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: Spacing.four,
-    paddingBottom: Spacing.two,
-    borderBottomWidth: 1,
-  },
-  navBtn: {
-    padding: Spacing.two,
-    borderRadius: Radius.pill,
-  },
-  targetCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    margin: Spacing.four,
-    padding: Spacing.three,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    gap: Spacing.three,
-  },
-  targetImage: {
-    width: 56,
-    height: 56,
-    borderRadius: Radius.sm,
-    backgroundColor: '#00000033',
-  },
-  targetDetails: {
-    flex: 1,
-    gap: Spacing.one,
-  },
-  targetTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  statusBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: Radius.pill,
-    borderWidth: 1,
-  },
-  stageWrap: {
-    flex: 1,
-    marginHorizontal: Spacing.four,
-    marginBottom: Spacing.four,
-    borderRadius: Radius.lg,
-    overflow: 'hidden',
-  },
-  matchBanner: {
+  top: {
     position: 'absolute',
-    top: Spacing.four,
+    top: 0,
+    left: 0,
+    right: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    zIndex: 20,
+  },
+  circle: {
+    width: HIT,
+    height: HIT,
+    borderRadius: Radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  counter: {
+    height: 32,
+    justifyContent: 'center',
+    paddingHorizontal: Space.md,
+    borderRadius: Radius.pill,
+  },
+  banner: {
+    position: 'absolute',
+    bottom: Space.xl,
     alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.two,
-    paddingHorizontal: Spacing.four,
-    paddingVertical: Spacing.two,
+    gap: Space.sm,
+    height: 40,
+    paddingHorizontal: Space.xl,
     borderRadius: Radius.pill,
-    borderWidth: 1,
-    zIndex: 10,
+    zIndex: 20,
   },
-  accuracyWrap: {
-    position: 'absolute',
-    bottom: Spacing.four,
-    left: Spacing.four,
-    right: Spacing.four,
-    zIndex: 10,
+  panel: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopLeftRadius: Radius.sheet,
+    borderTopRightRadius: Radius.sheet,
+    paddingTop: Space.lg,
+    gap: Space.lg,
   },
-  accuracyTrack: {
-    height: 6,
-    borderRadius: Radius.pill,
-    overflow: 'hidden',
-  },
-  accuracyFill: {
-    height: '100%',
-    borderRadius: Radius.pill,
-  },
-  bottomControls: {
+  prompt: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: Spacing.four,
-    paddingTop: Spacing.three,
-    borderTopWidth: 1,
-    gap: Spacing.three,
+    gap: Space.lg,
   },
-  ctrlBtn: {
-    flexDirection: 'row',
+  promptArt: {
+    width: 64,
+    height: 64,
+    borderRadius: Radius.control,
     alignItems: 'center',
-    gap: Spacing.two,
-    paddingHorizontal: Spacing.four,
-    paddingVertical: Spacing.two + 4,
-    borderRadius: Radius.md,
-  },
-  nextBtn: {
-    flex: 1,
     justifyContent: 'center',
   },
-  flipBtn: {
-    padding: Spacing.two + 4,
-    borderRadius: Radius.md,
+  promptImage: {
+    width: 52,
+    height: 52,
   },
-  pressed: {
-    opacity: 0.75,
+  promptText: {
+    flex: 1,
+    gap: 2,
+  },
+  meterTrack: {
+    height: 6,
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
+  meterFill: {
+    height: '100%',
+    borderRadius: 3,
+  },
+  controls: {
+    flexDirection: 'row',
+    gap: Space.sm,
+  },
+  nav: {
+    width: 56,
+    minHeight: 52,
+    borderRadius: Radius.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  next: {
+    flex: 1,
+    minHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Space.sm,
+    borderRadius: Radius.card,
   },
 });

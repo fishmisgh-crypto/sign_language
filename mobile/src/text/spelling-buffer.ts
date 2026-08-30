@@ -58,6 +58,23 @@ export class SpellingBuffer {
     this.characters.push(' ');
   }
 
+  /**
+   * Append a whole word, as a dynamic sign produces.
+   *
+   * Separate from `accept` because a word is not a `Label`: the temporal model's
+   * six classes are not in the 28-class static contract, and widening `Label` to
+   * fit them would let a word reach code that assumes one character.
+   */
+  acceptWord(word: string): void {
+    const trimmed = word.trim();
+    if (trimmed.length === 0) return;
+    this.space();
+    for (const character of trimmed.toUpperCase()) {
+      this.characters.push(character);
+    }
+    this.characters.push(' ');
+  }
+
   clear(): void {
     this.characters = [];
   }

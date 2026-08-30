@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { MockRecognizer, scriptFrom, type ScriptStep } from './mock-recognizer.ts';
+import { MockRecognizer, SCRIPT_GAP_MS, scriptFrom, type ScriptStep } from './mock-recognizer.ts';
 import { RecognizerUnavailableError, createRecognizer } from './recognizer.ts';
 import { RecognitionSession } from './session.ts';
 import type { SessionConfig, SessionState, Utterance } from './session.ts';
@@ -62,6 +62,31 @@ describe('spelling a word', () => {
   });
 });
 
+describe('a missing detector is reported, never papered over', () => {
+  it('refuses to start when the native hand tracker is not linked', async () => {
+    // The previous build fell back to a recognizer that emitted `hand: null`
+    // forever. On screen that is indistinguishable from a working camera aimed at
+    // an empty room, so a missing plugin presented itself as "the model cannot
+    // read your signing". Failing loudly is the whole point of this test.
+    const { NativeRecognizer } = await import('./android-native-recognizer.ts');
+    const rec = new NativeRecognizer('front');
+    assert.equal(rec.isLive, true);
+    await assert.rejects(() => rec.start(), RecognizerUnavailableError);
+  });
+
+  it('emits nothing at all before start succeeds', async () => {
+    const { NativeRecognizer } = await import('./android-native-recognizer.ts');
+    const rec = new NativeRecognizer('front');
+    const seen: unknown[] = [];
+    rec.onPrediction((p) => seen.push(p));
+    rec.onLandmarks(
+      { landmarks: new Array(63).fill(0.5), handedness: 'Right', score: 1, mirrored: false },
+      1000,
+    );
+    assert.equal(seen.length, 0);
+  });
+});
+
 describe('a dropped hand ends the word — this is what replaces the buttons', () => {
   it('speaks the word after the hand leaves', async () => {
     const { utterances } = await play([...scriptFrom('WATER'), pause(2000)]);
@@ -113,10 +138,20 @@ describe('a dropped hand ends the word — this is what replaces the buttons', (
   });
 
   it('respects a configured pause length', async () => {
-    const slow = await play([...scriptFrom('HI'), pause(1000)], { wordPauseMs: 3000 });
+    // Both pauses are measured against the script's own gap between letters. A
+    // word pause shorter than that gap would end the word mid-spelling, which is
+    // correct behaviour and a useless fixture.
+    const shortPause = SCRIPT_GAP_MS * 2;
+    const longPause = SCRIPT_GAP_MS * 8;
+
+    const slow = await play([...scriptFrom('HI'), pause(shortPause)], {
+      wordPauseMs: longPause,
+    });
     assert.equal(slow.utterances.length, 0, 'should not have spoken yet');
 
-    const quick = await play([...scriptFrom('HI'), pause(1000)], { wordPauseMs: 400 });
+    const quick = await play([...scriptFrom('HI'), pause(shortPause)], {
+      wordPauseMs: SCRIPT_GAP_MS + 100,
+    });
     assert.equal(quick.utterances.length, 1);
   });
 });
@@ -132,8 +167,14 @@ describe('the line clears itself, so nobody has to reach for a button', () => {
   });
 
   it('does not clear while the signer is still going', async () => {
-    const steps = [...scriptFrom('HI'), pause(900), ...scriptFrom('MOM'), pause(900)];
-    const { state } = await play(steps, { wordPauseMs: 400, clearPauseMs: 2500 });
+    const between = SCRIPT_GAP_MS * 2;
+    const steps = [...scriptFrom('HI'), pause(between), ...scriptFrom('MOM'), pause(between)];
+    const { state } = await play(steps, {
+      wordPauseMs: SCRIPT_GAP_MS + 100,
+      // Comfortably longer than any silence in the script, so nothing is cleared
+      // while there is still someone signing.
+      clearPauseMs: between * 6,
+    });
     assert.ok(state.text.includes('HI'));
     assert.ok(state.text.includes('MOM'));
   });

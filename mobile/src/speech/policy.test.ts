@@ -8,6 +8,7 @@ import {
   availabilityFrom,
   pickLanguage,
   planSpeech,
+  romanized,
   textFor,
   type VoiceAvailability,
 } from './policy.ts';
@@ -94,25 +95,57 @@ describe('textFor', () => {
   });
 });
 
+describe('romanized', () => {
+  it('gives the Latin spelling of a known Amharic word', () => {
+    assert.equal(romanized(known), water.transliteration);
+  });
+
+  it('has none for a word outside the dictionary', () => {
+    assert.equal(romanized(unknown), null);
+  });
+});
+
 describe('planSpeech', () => {
-  it('speaks Amharic when the device can', () => {
+  it('speaks Amharic in an Amharic voice when the phone has one', () => {
     const plan = planSpeech(known, 'am', voices({ am: true, en: true }));
-    assert.deepEqual(plan, { language: 'am', text: 'ውሃ', substituted: false });
+    assert.deepEqual(plan, {
+      language: 'am',
+      text: 'ውሃ',
+      voice: 'am',
+      substituted: false,
+    });
   });
 
-  it('substitutes English and flags it, rather than going silent', () => {
-    // The user must be told which language actually came out of the speaker,
-    // or a listener hears English while the screen shows Amharic and nobody
-    // knows why.
+  it('still speaks Amharic on a phone with no Amharic voice', () => {
+    // The point of the whole file. Most phones ship no Amharic voice, and an English
+    // voice cannot read Fidel — but it can read the transliteration, and `selam` in an
+    // English voice is Amharic, where "hello" is a different language entirely.
     const plan = planSpeech(known, 'am', voices({ en: true }));
-    assert.equal(plan?.language, 'en');
-    assert.equal(plan?.text, 'water');
-    assert.equal(plan?.substituted, true);
+    assert.equal(plan?.language, 'am');
+    assert.equal(plan?.text, water.transliteration);
+    assert.equal(plan?.voice, 'en');
+    assert.equal(plan?.substituted, false, 'the language did not change, only the voice');
   });
 
-  it('speaks an unknown word in English even when Amharic is available', () => {
-    // Amharic has a voice, but there is no Amharic for this word. Saying the
-    // spelled word in English beats saying nothing.
+  it('speaks Afaan Oromo through an English voice unchanged', () => {
+    // Qubee is Latin script, so there is nothing to transliterate: an English voice
+    // reads `Bishaan` as written.
+    const plan = planSpeech(known, 'om', voices({ en: true }));
+    assert.equal(plan?.language, 'om');
+    assert.equal(plan?.text, 'Bishaan');
+    assert.equal(plan?.voice, 'en');
+    assert.equal(plan?.substituted, false);
+  });
+
+  it('prefers a real Afaan Oromo voice over the English one', () => {
+    const plan = planSpeech(known, 'om', voices({ om: true, en: true }));
+    assert.equal(plan?.voice, 'om');
+  });
+
+  it('substitutes English and flags it when the word has no translation', () => {
+    // Amharic has a voice, but no Amharic exists for this word. Saying the spelled
+    // word in English beats saying nothing — and the flag is what stops a listener
+    // being handed English while the screen shows Amharic with nobody the wiser.
     const plan = planSpeech(unknown, 'am', voices({ am: true, en: true }));
     assert.equal(plan?.language, 'en');
     assert.equal(plan?.substituted, true);
@@ -123,8 +156,10 @@ describe('planSpeech', () => {
     assert.equal(planSpeech(known, 'am', NO_VOICES), null);
   });
 
-  it('does not flag a substitution when English was what was asked for', () => {
+  it('speaks English plainly when English is what was asked for', () => {
     const plan = planSpeech(known, 'en', voices({ en: true }));
+    assert.equal(plan?.language, 'en');
+    assert.equal(plan?.voice, 'en');
     assert.equal(plan?.substituted, false);
   });
 });

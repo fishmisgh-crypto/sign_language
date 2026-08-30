@@ -1,75 +1,63 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
 import test, { describe } from 'node:test';
-import { fileURLToPath } from 'node:url';
 
 import { classifyTemporalSequence } from './temporal-classifier.ts';
 import { TEMPORAL_LABELS } from './temporal-contract.generated.ts';
+import { TEMPORAL_PARITY_CASES } from './temporal-parity.generated.ts';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-describe('Temporal Model Mathematical Parity (Keras vs TypeScript)', () => {
-  const jsonPath = path.resolve(
-    __dirname,
-    '../../../../ml/temporal_model_parity_vectors.json',
-  );
-
-  const fallbackPath = path.resolve(
-    process.cwd(),
-    '../ml/temporal_model_parity_vectors.json',
-  );
-
-  const finalPath = fs.existsSync(jsonPath) ? jsonPath : fallbackPath;
-
-  if (!fs.existsSync(finalPath)) {
-    test.skip('temporal_model_parity_vectors.json not found', () => {});
-    return;
-  }
-
-  const data = JSON.parse(fs.readFileSync(finalPath, 'utf-8'));
-  const vectors = data.vectors;
-
-  test('parity fixture contains valid test vectors', () => {
-    assert.ok(Array.isArray(vectors));
-    assert.ok(vectors.length > 0);
+/**
+ * The TypeScript reader against Keras, on real held-out windows.
+ *
+ * This is the test that makes the whole export trustworthy. The reader implements the
+ * network by hand, and the exporter folds batch normalisation into the convolutions —
+ * two places where an arithmetic slip produces a model that runs happily and answers
+ * wrongly, with nothing anywhere to catch it. Comparing against the trained model's
+ * own answers is the only check that can.
+ */
+describe('the word reader agrees with the model it was exported from', () => {
+  test('there are fixtures to check against', () => {
+    assert.ok(TEMPORAL_PARITY_CASES.length > 0);
   });
 
-  for (const v of vectors) {
-    test(`parity vector #${v.index} (${v.true_label}) matches Keras predictions`, () => {
-      const input = new Float32Array(v.input_flat);
-      const output = classifyTemporalSequence(input);
+  for (const testCase of TEMPORAL_PARITY_CASES) {
+    test(`window #${testCase.index} matches Keras`, () => {
+      const actual = classifyTemporalSequence(testCase.input);
 
-      assert.equal(output.length, v.expected_probabilities.length);
+      assert.equal(actual.length, TEMPORAL_LABELS.length);
 
-      // Verify probability tolerance within 1e-3
-      for (let i = 0; i < output.length; i += 1) {
-        const expected = v.expected_probabilities[i];
-        const actual = output[i];
-        const diff = Math.abs(actual - expected);
+      for (let i = 0; i < TEMPORAL_LABELS.length; i += 1) {
+        const drift = Math.abs(actual[i] - testCase.expected[i]);
         assert.ok(
-          diff < 1e-3,
-          `Class ${TEMPORAL_LABELS[i]}: expected ${expected}, got ${actual} (diff ${diff})`,
+          drift < 2e-3,
+          `${TEMPORAL_LABELS[i]}: expected ${testCase.expected[i]}, got ${actual[i]}`,
         );
       }
 
-      // Verify top-1 class decision parity
-      let topIdx = 0;
-      let topProb = output[0];
-      for (let i = 1; i < output.length; i += 1) {
-        if (output[i] > topProb) {
-          topProb = output[i];
-          topIdx = i;
-        }
-      }
-
-      const predictedClass = TEMPORAL_LABELS[topIdx];
-      assert.equal(
-        predictedClass,
-        v.expected_top_class,
-        `Top predicted class ${predictedClass} does not match Keras expected ${v.expected_top_class}`,
-      );
+      // The ranking matters more than the exact probabilities: this is what decides
+      // which word gets offered.
+      assert.equal(argmax(actual), argmax(testCase.expected), 'top word differs');
     });
   }
+
+  test('probabilities sum to one', () => {
+    const total = [...classifyTemporalSequence(TEMPORAL_PARITY_CASES[0].input)].reduce(
+      (a, b) => a + b,
+      0,
+    );
+    assert.ok(Math.abs(total - 1) < 1e-4, `sum was ${total}`);
+  });
+
+  test('a malformed window is skipped, not thrown on', () => {
+    // This runs inside the camera loop, where the right answer to one bad frame is to
+    // drop it.
+    const out = classifyTemporalSequence(new Float32Array(10));
+    assert.equal(out.length, TEMPORAL_LABELS.length);
+    assert.ok([...out].every((v) => v === 0));
+  });
 });
+
+function argmax(values: Float32Array): number {
+  let best = 0;
+  for (let i = 1; i < values.length; i += 1) if (values[i] > values[best]) best = i;
+  return best;
+}

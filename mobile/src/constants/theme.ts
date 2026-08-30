@@ -1,178 +1,251 @@
 /**
- * HandSign Design System — Second Pass
+ * ESLT design system.
  *
- * Design constraints, in order of importance:
+ * The world is Apple's: semantic colour, the iOS type scale with the tracking it
+ * actually ships, a 4pt spatial grid, continuous corner radii. What Apple leaves
+ * open — the tint, the motion, the one signature surface — is where this product
+ * gets a voice.
  *
- * 1. The camera IS the product. Everything else serves the live video feed.
- *    Dark-first palette. High contrast at every surface depth.
- * 2. Two people read this phone — signer and reader — sometimes at arm's
- *    length and at an angle. Translation output is the largest type.
- * 3. Nobody can tap while signing. Colour carries recognition state.
- * 4. Ethiopian sign language outputs (Amharic, Afaan Oromo) require
- *    NotoSansEthiopic for proper script rendering.
+ * Two rules the rest of the app inherits:
  *
- * One styling system: StyleSheet + these tokens. No frameworks, no Tailwind.
+ *   1. **Type sizes are fixed; the reader's chosen size scales them.** React Native
+ *      applies the system font scale to every `<Text>` unless told not to, so every
+ *      layout here has to survive text at 130%. Nothing disables it.
+ *   2. **Absence is drawn as deliberately as presence.** A camera app spends most of
+ *      its life with nothing in frame, and an empty state that looks like a fault is
+ *      the fastest way to lose someone.
  */
 
 import '@/global.css';
 
-import { Platform } from 'react-native';
+import { Platform, PixelRatio } from 'react-native';
 
+/* ── Colour ──────────────────────────────────────────────────────────────── */
+
+/**
+ * A background stack, a label stack, fills, separators, and exactly one tint that
+ * means "you can touch this".
+ *
+ * Dark is the shipped appearance, and the scene decides it: two people talking with
+ * a live camera between them. Bright chrome beside a video feed fights the only
+ * thing on screen that matters.
+ */
 export const Colors = {
-  light: {
-    text: '#0D1520',
-    textSecondary: '#4A5568',
-    textTertiary: '#8A9AB0',
-    background: '#FFFFFF',
-    backgroundElement: '#F8FAFB',
-    backgroundSelected: '#D6E3FA',
-    /** Primary surface — cards, sheets */
-    surfacePrimary: '#F8FAFB',
-    /** Secondary surface — nested containers */
-    surfaceSecondary: '#EDF0F4',
-    /** Interactive surface — tappable rows, chips */
-    surfaceInteractive: '#E4E9F0',
-    /** Selected / active surface */
-    surfaceSelected: '#D6E3FA',
-    border: '#D4DADF',
-    borderSubtle: '#E8ECF0',
-    brand: '#1D5EE8',
-    onBrand: '#FFFFFF',
-    /** Camera active indicator */
-    live: '#0D8C6E',
-    /** Committed letter glow */
-    success: '#0F7B45',
-    /** Motion sign / low confidence */
-    warning: '#975A00',
-    danger: '#C42B1C',
-    scrim: 'rgba(6, 9, 15, 0.60)',
-    /** Camera reticle guide */
-    reticle: 'rgba(29, 94, 232, 0.8)',
-  },
   dark: {
-    text: '#EEF2F7',
-    textSecondary: '#8B9BB4',
-    textTertiary: '#546175',
-    background: '#080C14',
-    backgroundElement: '#101726',
-    backgroundSelected: '#1E3358',
-    /** Primary surface — cards, sheets */
-    surfacePrimary: '#101726',
-    /** Secondary surface — nested containers */
-    surfaceSecondary: '#162030',
-    /** Interactive surface — tappable rows, chips */
-    surfaceInteractive: '#1B2840',
-    /** Selected / active surface */
-    surfaceSelected: '#1E3358',
-    border: '#1E2A3D',
-    borderSubtle: '#151E2C',
-    brand: '#3B82F6',
-    onBrand: '#FFFFFF',
-    /** Camera active — teal for visibility over video */
-    live: '#14B8A6',
-    success: '#22C55E',
-    warning: '#F59E0B',
-    danger: '#EF4444',
-    scrim: 'rgba(3, 6, 12, 0.70)',
-    reticle: 'rgba(59, 130, 246, 0.9)',
+    /** Page ground. True black, so the camera is the brightest thing on screen. */
+    background: '#000000',
+    /** Cards, sheets, grouped rows. */
+    surface: '#1C1C1E',
+    /** A layer above a card: nested rows, chips, wells. */
+    surfaceRaised: '#2C2C2E',
+    /** Pressed and selected fills. */
+    surfaceActive: '#3A3A3C',
+
+    text: '#FFFFFF',
+    textSecondary: 'rgba(235,235,245,0.62)',
+    /** Marks and glyphs only. Anything with words in it uses `textSecondary`. */
+    textTertiary: 'rgba(235,235,245,0.40)',
+    /** On the tint, or on any saturated ground. */
+    onTint: '#FFFFFF',
+
+    separator: 'rgba(84,84,88,0.60)',
+    separatorOpaque: '#38383A',
+
+    /** The one interactive colour. Indigo, not the reflex blue. */
+    tint: '#6E6BFF',
+    tintPressed: '#5A57E6',
+    tintQuiet: 'rgba(110,107,255,0.18)',
+
+    /** Reading, right now. Semantic only — never decoration. */
+    live: '#30D158',
+    liveQuiet: 'rgba(48,209,88,0.18)',
+    success: '#30D158',
+    warning: '#FFD60A',
+    danger: '#FF453A',
+    dangerQuiet: 'rgba(255,69,58,0.16)',
+
+    /** Over video: dark enough to carry white text at 4.5:1. */
+    scrim: 'rgba(0,0,0,0.55)',
+    scrimStrong: 'rgba(0,0,0,0.78)',
+  },
+
+  light: {
+    background: '#FFFFFF',
+    surface: '#F2F2F7',
+    surfaceRaised: '#FFFFFF',
+    surfaceActive: '#E5E5EA',
+
+    text: '#000000',
+    textSecondary: 'rgba(60,60,67,0.62)',
+    /** Marks and glyphs only. Anything with words in it uses `textSecondary`. */
+    textTertiary: 'rgba(60,60,67,0.40)',
+    onTint: '#FFFFFF',
+
+    separator: 'rgba(60,60,67,0.29)',
+    separatorOpaque: '#C6C6C8',
+
+    tint: '#4F4CD9',
+    tintPressed: '#3F3CC4',
+    tintQuiet: 'rgba(79,76,217,0.12)',
+
+    live: '#248A3D',
+    liveQuiet: 'rgba(36,138,61,0.14)',
+    success: '#248A3D',
+    warning: '#A05A00',
+    danger: '#D70015',
+    dangerQuiet: 'rgba(215,0,21,0.12)',
+
+    scrim: 'rgba(0,0,0,0.55)',
+    scrimStrong: 'rgba(0,0,0,0.78)',
   },
 } as const;
 
-export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
+export type ThemeColor = keyof typeof Colors.dark & keyof typeof Colors.light;
+export type Theme = typeof Colors.dark;
+
+/* ── Type ────────────────────────────────────────────────────────────────── */
 
 /**
- * Ethiopic script font. Must match the registration key from fonts.
+ * The iOS text styles, carrying the tracking Apple actually ships.
+ *
+ * Tracking is the half of this scale that usually gets dropped, and dropping it is
+ * most of why a carefully built layout still reads as generic: large text tightens,
+ * small caps open out, and the difference is legible at a glance to someone who
+ * could not name what they are seeing.
  */
+export const Type = {
+  /** Screen titles on top-level surfaces. */
+  largeTitle: { fontSize: 34, lineHeight: 41, fontWeight: '700', letterSpacing: 0.37 },
+  title1: { fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: 0.36 },
+  title2: { fontSize: 22, lineHeight: 28, fontWeight: '700', letterSpacing: -0.26 },
+  title3: { fontSize: 20, lineHeight: 25, fontWeight: '600', letterSpacing: -0.45 },
+  /** The emphasis weight. Reach for this before reaching for colour. */
+  headline: { fontSize: 17, lineHeight: 22, fontWeight: '600', letterSpacing: -0.43 },
+  body: { fontSize: 17, lineHeight: 22, fontWeight: '400', letterSpacing: -0.43 },
+  callout: { fontSize: 16, lineHeight: 21, fontWeight: '400', letterSpacing: -0.31 },
+  subhead: { fontSize: 15, lineHeight: 20, fontWeight: '400', letterSpacing: -0.23 },
+  footnote: { fontSize: 13, lineHeight: 18, fontWeight: '400', letterSpacing: -0.08 },
+  caption: { fontSize: 12, lineHeight: 16, fontWeight: '400', letterSpacing: 0 },
+  /** Grouped-list section headers. The only place small caps belong. */
+  caption2: { fontSize: 11, lineHeight: 14, fontWeight: '600', letterSpacing: 0.34 },
+
+  /**
+   * Past the system scale: the translated line, read across a table by someone who
+   * is not holding the phone. Tracking goes negative because optical spacing
+   * loosens as size climbs.
+   */
+  display: { fontSize: 40, lineHeight: 47, fontWeight: '700', letterSpacing: -1.1 },
+  displayLarge: { fontSize: 52, lineHeight: 58, fontWeight: '700', letterSpacing: -1.6 },
+} as const;
+
+export type TypeStyle = keyof typeof Type;
+
+/** Ethiopic script. Without it every Amharic character renders as an empty box. */
 export const ETHIOPIC_FONT = 'NotoSansEthiopic';
 
-/**
- * System font stack. On iOS we prefer the SF system stack; elsewhere we fall
- * back to platform defaults. Web uses CSS variables wired to Inter.
- */
-export const Fonts = Platform.select({
-  ios: {
-    sans: 'system-ui',
-    serif: 'ui-serif',
-    rounded: 'ui-rounded',
-    mono: 'ui-monospace',
-  },
-  default: {
-    sans: 'normal',
-    serif: 'serif',
-    rounded: 'normal',
-    mono: 'monospace',
-  },
-  web: {
-    sans: 'var(--font-display)',
-    serif: 'var(--font-serif)',
-    rounded: 'var(--font-rounded)',
-    mono: 'var(--font-mono)',
-  },
-});
+/* ── Space ───────────────────────────────────────────────────────────────── */
 
-/**
- * Strict 8pt spacing scale. Every value is a multiple of 4.
- * Named semantically so intent is clear at the usage site.
- */
-export const Spacing = {
-  /** 2px — hairline-adjacent micro gap */
-  half: 2,
-  /** 4px — icon/text padding within a chip */
-  one: 4,
-  /** 8px — internal element gap */
-  two: 8,
-  /** 12px — compact section gap */
-  twoHalf: 12,
-  /** 16px — standard component padding */
-  three: 16,
-  /** 20px — comfortable row gap */
-  threeHalf: 20,
-  /** 24px — section margin */
-  four: 24,
-  /** 32px — large section gap */
-  five: 32,
-  /** 48px — screen section separator */
-  fiveHalf: 48,
-  /** 64px — screen-level vertical rhythm */
-  six: 64,
+/** 4pt grid, named by size. `Spacing.four` never told anybody anything. */
+export const Space = {
+  xs: 4,
+  sm: 8,
+  md: 12,
+  lg: 16,
+  xl: 20,
+  xxl: 24,
+  xxxl: 32,
+  huge: 44,
 } as const;
 
 /**
- * Consistent corner radius vocabulary.
- * Do not use arbitrary values outside this set.
+ * Continuous corner radii, chosen by the size of the thing being rounded. A 12pt
+ * radius on a 44pt control and on a full-width sheet are not the same shape.
  */
 export const Radius = {
-  /** 6px — inner chips, small tags */
-  xs: 6,
-  /** 10px — buttons, input fields */
-  sm: 10,
-  /** 14px — cards, surface containers */
-  md: 14,
-  /** 20px — sheets, large surfaces */
-  lg: 20,
-  /** 28px — extra-large surfaces */
-  xl: 28,
-  /** 999px — fully rounded pills */
+  chip: 8,
+  control: 12,
+  card: 16,
+  sheet: 20,
+  panel: 28,
   pill: 999,
 } as const;
 
-/** Minimum tap target size. Per WCAG 2.5.5, at least 44×44pt. */
-export const MinTouchTarget = 48;
+/** 44pt, the size of a fingertip. Nothing tappable goes under it. */
+export const HIT = 44;
 
-export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
-export const MaxContentWidth = 680;
+/* ── Screen size ─────────────────────────────────────────────────────────── */
 
-/** Narrowest test device: 320dp width. Layouts are verified at this width. */
-export const NarrowScreenWidth = 320;
+/**
+ * Layout margin by device width, the way size classes work: the gutter grows with
+ * the screen, the reading size does not. A 320pt phone and a 430pt phone want the
+ * same body text and very different margins.
+ */
+export function screenMargin(width: number): number {
+  if (width < 380) return Space.lg;
+  if (width < 430) return Space.xl;
+  return Space.xxl;
+}
 
-/** Transition durations. Short because they track a live camera feed. */
+/** Small phones lose one column and one line of luxury, never legibility. */
+export function isCompact(width: number): boolean {
+  return width < 375;
+}
+
+/** Tall enough to spend vertical space on air rather than on content. */
+export function isTall(height: number): boolean {
+  return height >= 800;
+}
+
+/** Reading width, so a tablet or unfolded phone never stretches a line to 120 characters. */
+export const MAX_READING_WIDTH = 620;
+
+/** How far the reader has scaled system text. Fixed-height rows budget with this. */
+export function fontScale(): number {
+  return PixelRatio.getFontScale();
+}
+
+/* ── Motion ──────────────────────────────────────────────────────────────── */
+
+/**
+ * Durations in Apple's register: fast enough to read as a response, never as a
+ * performance. Everything eases out, because motion that decelerates into place
+ * reads as physical while linear motion reads as a progress bar.
+ */
 export const Motion = {
-  /** 100ms — immediate state feedback (pressed states) */
-  instant: 100,
-  /** 160ms — fast micro-transitions (badge, icon swap) */
-  fast: 160,
-  /** 240ms — standard element transitions */
-  base: 240,
-  /** 360ms — larger surface reveals (result panel) */
-  slow: 360,
+  /** Press feedback. */
+  instant: 120,
+  /** Chips, badges, small swaps. */
+  quick: 200,
+  /** The standard element transition. */
+  base: 280,
+  /** A sheet or panel arriving. */
+  sheet: 380,
+} as const;
+
+/* ── Elevation ───────────────────────────────────────────────────────────── */
+
+/**
+ * Shadow with a real offset and a real blur. A zero-offset coloured halo is
+ * decoration wearing depth's clothes — and on a black ground it does nothing at
+ * all, which is why the dark appearance separates surfaces by lightness instead.
+ */
+export const Shadow = {
+  card: Platform.select({
+    ios: {
+      shadowColor: '#000',
+      shadowOpacity: 0.18,
+      shadowRadius: 16,
+      shadowOffset: { width: 0, height: 6 },
+    },
+    default: { elevation: 3 },
+  }),
+  sheet: Platform.select({
+    ios: {
+      shadowColor: '#000',
+      shadowOpacity: 0.32,
+      shadowRadius: 28,
+      shadowOffset: { width: 0, height: -8 },
+    },
+    default: { elevation: 12 },
+  }),
 } as const;

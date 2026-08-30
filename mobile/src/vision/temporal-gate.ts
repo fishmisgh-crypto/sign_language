@@ -1,97 +1,68 @@
 /**
- * Temporal Sequence Gating & Stabilization for Dynamic Signs.
+ * Decides what to do with a dynamic-sign reading.
  *
- * Evaluates 1D Temporal CNN predictions, tracks gesture onset and completion,
- * and commits whole-word signs (e.g. 'drink', 'bye', 'close', 'finish', 'dad', 'boy')
- * when the gesture trajectory stabilizes.
+ * ONE BURST, ONE PROPOSAL — AND IT IS ONLY EVER A PROPOSAL
+ *
+ * The temporal model has six classes, 369 training sequences and 78.8% accuracy on
+ * held-out signers (`ml/artifacts_temporal/evaluation_report.json`). Roughly one
+ * reading in five is wrong. Committing that into a sentence automatically means a
+ * user fingerspelling W-A-T-E-R gets "WATER BYE" because their hand moved between
+ * letters, with nothing to show them why. So the gate proposes, and a tap accepts —
+ * the same affordance J and Z already use, for the same reason.
+ *
+ * The gate is also fed once per completed movement rather than once per frame,
+ * because `MotionTracker` only produces a classifiable sequence when a burst ends.
+ * An earlier version demanded three agreeing frames, which under burst semantics
+ * meant performing the sign three times before it would register at all.
  */
 
-import {
-  TEMPORAL_LABELS,
-  type TemporalLabel,
-} from './temporal-contract.generated.ts';
+import { TEMPORAL_LABELS, type TemporalLabel } from './temporal-contract.generated.ts';
 
 export type TemporalDecision =
   | { kind: 'idle' }
-  | { kind: 'analyzing'; progress: number; label: TemporalLabel }
-  | { kind: 'commit'; label: TemporalLabel; confidence: number };
+  | { kind: 'proposed'; label: TemporalLabel; confidence: number };
+
+/**
+ * Below this the reading is not worth showing. Set above the 6-class chance level
+ * (0.167) by a wide margin — the per-class precision spread runs from 0.62 (bye) to
+ * 0.96 (boy), and a low bar would surface the weak end constantly.
+ */
+export const TEMPORAL_MIN_CONFIDENCE = 0.65;
+
+/** A single movement should not propose twice while the hand is still resettling. */
+export const TEMPORAL_REFRACTORY_MS = 900;
 
 export class TemporalGate {
-  private minConfidence: number;
-  private refractoryWindowMs: number;
-  private lastCommitTimeMs = 0;
-  private consecutiveFrames = 0;
-  private activeLabel: TemporalLabel | null = null;
+  private readonly minConfidence: number;
+  private readonly refractoryMs: number;
+  private lastProposalAt = Number.NEGATIVE_INFINITY;
 
-  constructor(minConfidence = 0.65, refractoryWindowMs = 900) {
+  constructor(minConfidence = TEMPORAL_MIN_CONFIDENCE, refractoryMs = TEMPORAL_REFRACTORY_MS) {
     this.minConfidence = minConfidence;
-    this.refractoryWindowMs = refractoryWindowMs;
+    this.refractoryMs = refractoryMs;
   }
 
-  process(
-    probabilities: Float32Array,
-    timestampMs: number,
-    velocity: number,
-  ): TemporalDecision {
-    // Check refractory cooldown
-    if (timestampMs - this.lastCommitTimeMs < this.refractoryWindowMs) {
-      return { kind: 'idle' };
-    }
+  /**
+   * @param probabilities softmax over the six temporal labels, from one completed burst
+   * @param nowMs monotonic timestamp, passed in so the gate stays pure and testable
+   */
+  process(probabilities: Float32Array, nowMs: number): TemporalDecision {
+    if (probabilities.length !== TEMPORAL_LABELS.length) return { kind: 'idle' };
+    if (nowMs - this.lastProposalAt < this.refractoryMs) return { kind: 'idle' };
 
-    if (probabilities.length !== TEMPORAL_LABELS.length) {
-      return { kind: 'idle' };
-    }
-
-    // Find top-1 prediction
-    let topIdx = 0;
-    let topConf = probabilities[0];
+    let topIndex = 0;
     for (let i = 1; i < probabilities.length; i += 1) {
-      if (probabilities[i] > topConf) {
-        topConf = probabilities[i];
-        topIdx = i;
-      }
+      if (probabilities[i] > probabilities[topIndex]) topIndex = i;
     }
 
-    const candidate = TEMPORAL_LABELS[topIdx];
+    const confidence = probabilities[topIndex];
+    if (confidence < this.minConfidence) return { kind: 'idle' };
 
-    if (topConf < this.minConfidence) {
-      this.consecutiveFrames = 0;
-      this.activeLabel = null;
-      return { kind: 'idle' };
-    }
-
-    if (this.activeLabel === candidate) {
-      this.consecutiveFrames += 1;
-    } else {
-      this.activeLabel = candidate;
-      this.consecutiveFrames = 1;
-    }
-
-    // Progress towards commit (requires 3 agreeing frames during gesture stabilization)
-    const requiredFrames = 3;
-    const progress = Math.min(1.0, this.consecutiveFrames / requiredFrames);
-
-    if (this.consecutiveFrames >= requiredFrames) {
-      this.lastCommitTimeMs = timestampMs;
-      this.consecutiveFrames = 0;
-      this.activeLabel = null;
-      return {
-        kind: 'commit',
-        label: candidate,
-        confidence: topConf,
-      };
-    }
-
-    return {
-      kind: 'analyzing',
-      progress,
-      label: candidate,
-    };
+    this.lastProposalAt = nowMs;
+    return { kind: 'proposed', label: TEMPORAL_LABELS[topIndex], confidence };
   }
 
   reset(): void {
-    this.lastCommitTimeMs = 0;
-    this.consecutiveFrames = 0;
-    this.activeLabel = null;
+    this.lastProposalAt = Number.NEGATIVE_INFINITY;
   }
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { GATE_SPEEDS, type GateSpeed } from '@/vision/letter-gate';
 import type { Recognizer } from '@/vision/recognizer';
 import { IDLE_SESSION_STATE, RecognitionSession } from '@/vision/session';
 import type { SessionState, Utterance } from '@/vision/session';
@@ -14,6 +15,14 @@ import type { SessionState, Utterance } from '@/vision/session';
 export function useRecognitionSession(
   recognizer: Recognizer | null,
   onUtterance?: (utterance: Utterance) => void,
+  /**
+   * Reading speed, from Settings.
+   *
+   * Passed as a name rather than an object so a caller does not have to memoise
+   * it: a new object identity on every render would tear down the session, and
+   * with it the camera, sixty times a second.
+   */
+  speed?: GateSpeed,
 ) {
   const [session, setSession] = useState<RecognitionSession | null>(null);
   const [state, setState] = useState<SessionState>(IDLE_SESSION_STATE);
@@ -30,7 +39,11 @@ export function useRecognitionSession(
       return;
     }
 
-    const next = new RecognitionSession(recognizer);
+    const next = new RecognitionSession(
+      recognizer,
+      {},
+      speed === undefined ? {} : GATE_SPEEDS[speed],
+    );
     setSession(next);
     const unsubscribe = next.subscribe(setState);
     const unsubscribeUtterance = next.onUtterance((u) => utteranceRef.current?.(u));
@@ -43,7 +56,7 @@ export function useRecognitionSession(
       // would otherwise swallow the first letter of the next session.
       void next.stop();
     };
-  }, [recognizer]);
+  }, [recognizer, speed]);
 
   return { session, state };
 }

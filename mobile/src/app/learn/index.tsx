@@ -1,304 +1,440 @@
-import { useState } from 'react';
 import { Image } from 'expo-image';
-import { Link, useRouter } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
 
 import { ThemedText } from '@/components/themed-text';
 import { Icon } from '@/components/ui/icon';
-import { BottomTabInset, Radius, Spacing } from '@/constants/theme';
-import { SIGNS, illustrationName, isRecognizable } from '@/data/content';
-import type { SignDefinition } from '@/data/content';
+import { Screen } from '@/components/ui/screen';
+import { HIT, Radius, Space } from '@/constants/theme';
+import { SIGNS, illustrationName, type SignDefinition } from '@/data/content';
 import { SIGN_ILLUSTRATIONS } from '@/data/illustrations.generated';
 import { useTheme } from '@/hooks/use-theme';
+import { DAILY_GOAL, ProgressStore, type Progress } from '@/storage/progress-store';
+
+/**
+ * The course.
+ *
+ * Structured as a path rather than a catalogue, because a grid of 32 tiles asks
+ * somebody to decide where to start and a path answers it for them. Units are small
+ * — five or six signs — so the next milestone is always visible from where you are
+ * standing, and the one after that is the reason to keep going.
+ *
+ * The daily ring at the top is the only number in the section. A streak is a reason
+ * to come back; a score is a reason to grind.
+ */
+
+type Unit = {
+  id: string;
+  title: string;
+  caption: string;
+  signs: SignDefinition[];
+};
+
+/** Signs, cut into units in teaching order rather than alphabetical order. */
+function buildUnits(): Unit[] {
+  const alphabet = SIGNS.filter((s) => s.category === 'Alphabet');
+  const words = SIGNS.filter((s) => s.category !== 'Alphabet');
+
+  const chunks: Unit[] = [];
+  const size = 6;
+  for (let i = 0; i < alphabet.length; i += size) {
+    const slice = alphabet.slice(i, i + size);
+    const first = slice[0]?.title ?? '';
+    const last = slice[slice.length - 1]?.title ?? '';
+    chunks.push({
+      id: `letters-${i / size + 1}`,
+      title: `Letters ${first}–${last}`,
+      caption: `${slice.length} signs`,
+      signs: slice,
+    });
+  }
+
+  if (words.length > 0) {
+    chunks.push({
+      id: 'everyday',
+      title: 'Everyday words',
+      caption: `${words.length} signs`,
+      signs: words,
+    });
+  }
+
+  return chunks;
+}
 
 export default function LearnScreen() {
-  const theme = useTheme();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
-  const [query, setQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  const [progress, setProgress] = useState<Progress>(ProgressStore.get());
+  const units = useMemo(buildUnits, []);
 
-  const categories = ['All', ...new Set(SIGNS.map((s) => s.category))];
+  useEffect(() => ProgressStore.subscribe(setProgress), []);
 
-  const filteredSigns = SIGNS.filter((sign) => {
-    const matchesCategory =
-      selectedCategory === 'All' || sign.category === selectedCategory;
-    const matchesQuery =
-      query.trim() === '' ||
-      sign.title.toLowerCase().includes(query.toLowerCase()) ||
-      sign.cue.toLowerCase().includes(query.toLowerCase());
-    return matchesCategory && matchesQuery;
-  });
+  const learned = new Set(progress.learned);
+  const total = units.reduce((n, unit) => n + unit.signs.length, 0);
+
+  // The first unit that is not finished. Everything before it is done, everything
+  // after waits — which is what makes a path a path rather than a menu.
+  const activeIndex = units.findIndex((unit) => unit.signs.some((s) => !learned.has(s.id)));
+  const currentIndex = activeIndex === -1 ? units.length - 1 : activeIndex;
 
   return (
-    <View style={[styles.root, { backgroundColor: theme.background }]}>
-      {/* Header */}
-      <View style={[styles.header, { paddingTop: insets.top + Spacing.four, borderColor: theme.border }]}>
-        <View style={styles.titleRow}>
-          <View>
-            <ThemedText type="subtitle">Sign Catalog</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              American manual alphabet and core vocabulary
-            </ThemedText>
-          </View>
-        </View>
+    <Screen title="Learn">
+      <DailyCard progress={progress} learnedCount={learned.size} total={total} />
 
-        {/* Search */}
-        <View style={[styles.searchBar, { backgroundColor: theme.surfaceInteractive, borderColor: theme.border }]}>
-          <Icon name="search" size={16} color={theme.textTertiary} />
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder="Search letters or words…"
-            placeholderTextColor={theme.textTertiary}
-            style={[styles.searchInput, { color: theme.text }]}
-            accessibilityLabel="Search signs"
+      <View style={styles.path}>
+        {units.map((unit, index) => (
+          <UnitRow
+            key={unit.id}
+            unit={unit}
+            learned={learned}
+            status={index < currentIndex ? 'done' : index === currentIndex ? 'current' : 'ahead'}
+            isLast={index === units.length - 1}
+            onOpenSign={(id) => router.push({ pathname: '/learn/[id]', params: { id } })}
+            onPractise={(id) => router.push({ pathname: '/learn/practice', params: { id } })}
           />
-          {query.length > 0 && (
-            <Pressable onPress={() => setQuery('')} accessibilityLabel="Clear search">
-              <Icon name="x" size={14} color={theme.textTertiary} />
-            </Pressable>
-          )}
-        </View>
+        ))}
+      </View>
+    </Screen>
+  );
+}
 
-        {/* Category Pills */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.categoryScroll}>
-          {categories.map((cat) => {
-            const isSelected = selectedCategory === cat;
-            return (
-              <Pressable
-                key={cat}
-                accessibilityRole="button"
-                onPress={() => setSelectedCategory(cat)}
-                style={({ pressed }) => [
-                  styles.categoryPill,
-                  {
-                    backgroundColor: isSelected ? theme.brand : theme.surfaceInteractive,
-                    borderColor: isSelected ? theme.brand : theme.border,
-                  },
-                  pressed && styles.pressed,
-                ]}>
-                <ThemedText
-                  type="label"
-                  style={{ color: isSelected ? theme.onBrand : theme.textSecondary }}>
-                  {cat.toUpperCase()}
-                </ThemedText>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+/**
+ * Today's ring.
+ *
+ * A ring rather than a bar because it holds a number in its middle without needing a
+ * second label, and a streak beside it because the two answer different questions:
+ * how today is going, and how long this has been going.
+ */
+function DailyCard({
+  progress,
+  learnedCount,
+  total,
+}: {
+  progress: Progress;
+  learnedCount: number;
+  total: number;
+}) {
+  const theme = useTheme();
+  const done = Math.min(progress.todayCount, DAILY_GOAL);
+  const complete = done >= DAILY_GOAL;
+
+  return (
+    <View style={[styles.daily, { backgroundColor: theme.surface }]}>
+      <ProgressRing
+        value={done / DAILY_GOAL}
+        color={complete ? theme.live : theme.tint}
+        track={theme.surfaceActive}>
+        <ThemedText type="title3">{done}</ThemedText>
+      </ProgressRing>
+
+      <View style={styles.dailyText}>
+        <ThemedText type="headline">
+          {complete ? 'Today is done' : `${DAILY_GOAL - done} more today`}
+        </ThemedText>
+        <ThemedText type="subhead" color="textSecondary">
+          {learnedCount} of {total} signs learned
+        </ThemedText>
       </View>
 
-      {/* Content */}
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={[
-          styles.content,
-          { paddingBottom: insets.bottom + BottomTabInset + Spacing.six },
-        ]}
-        showsVerticalScrollIndicator={false}>
-
-        {/* Interactive Practice Banner */}
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.push('/learn/practice' as any)}
-          style={({ pressed }) => [
-            styles.practiceBanner,
-            { backgroundColor: theme.surfacePrimary, borderColor: theme.brand },
-            pressed && styles.pressed,
-          ]}>
-          <View style={styles.practiceBannerContent}>
-            <View style={[styles.practiceIconWrap, { backgroundColor: `${theme.brand}22` }]}>
-              <Icon name="target" size={22} color={theme.brand} />
-            </View>
-            <View style={styles.practiceTextWrap}>
-              <ThemedText type="smallBold">Interactive Practice Mode</ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">
-                Test your signing in real time with the camera and receive matching scores
-              </ThemedText>
-            </View>
-          </View>
-          <Icon name="arrow-right" size={16} color={theme.brand} />
-        </Pressable>
-
-        {/* Grid */}
-        <View style={styles.grid}>
-          {filteredSigns.map((sign) => (
-            <SignCard key={sign.id} sign={sign} />
-          ))}
+      {progress.streak > 0 ? (
+        <View style={[styles.streak, { backgroundColor: theme.surfaceRaised }]}>
+          <Icon name="flame" size={17} color={theme.warning} strokeWidth={1.9} />
+          <ThemedText type="headline">{progress.streak}</ThemedText>
         </View>
-
-        {filteredSigns.length === 0 && (
-          <View style={styles.empty}>
-            <Icon name="search" size={28} color={theme.textTertiary} />
-            <ThemedText type="small" themeColor="textSecondary">
-              No signs match your search criteria.
-            </ThemedText>
-          </View>
-        )}
-      </ScrollView>
+      ) : null}
     </View>
   );
 }
 
-function SignCard({ sign }: { sign: SignDefinition }) {
+/**
+ * A real arc, not a rotated border.
+ *
+ * The border trick — a circle with two transparent edges, turned — only lands on the
+ * quarters and lies everywhere between them. A dashed stroke is exact at any value
+ * and costs one more element.
+ */
+function ProgressRing({
+  value,
+  color,
+  track,
+  children,
+}: {
+  value: number;
+  color: string;
+  track: string;
+  children: React.ReactNode;
+}) {
+  const radius = (RING - RING_STROKE) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const clamped = Math.max(0, Math.min(1, value));
+
+  return (
+    <View style={styles.ring}>
+      <Svg width={RING} height={RING}>
+        <Circle
+          cx={RING / 2}
+          cy={RING / 2}
+          r={radius}
+          stroke={track}
+          strokeWidth={RING_STROKE}
+          fill="none"
+        />
+        {clamped > 0 ? (
+          <Circle
+            cx={RING / 2}
+            cy={RING / 2}
+            r={radius}
+            stroke={color}
+            strokeWidth={RING_STROKE}
+            strokeLinecap="round"
+            fill="none"
+            strokeDasharray={`${circumference} ${circumference}`}
+            strokeDashoffset={circumference * (1 - clamped)}
+            transform={`rotate(-90 ${RING / 2} ${RING / 2})`}
+          />
+        ) : null}
+      </Svg>
+      <View style={styles.ringLabel} pointerEvents="none">
+        {children}
+      </View>
+    </View>
+  );
+}
+
+function UnitRow({
+  unit,
+  learned,
+  status,
+  isLast,
+  onOpenSign,
+  onPractise,
+}: {
+  unit: Unit;
+  learned: Set<string>;
+  status: 'done' | 'current' | 'ahead';
+  isLast: boolean;
+  onOpenSign: (id: string) => void;
+  onPractise: (id: string) => void;
+}) {
+  const theme = useTheme();
+  const doneCount = unit.signs.filter((s) => learned.has(s.id)).length;
+
+  const markColour =
+    status === 'done' ? theme.live : status === 'current' ? theme.tint : theme.surfaceActive;
+
+  return (
+    <View style={styles.unit}>
+      <View style={styles.spine}>
+        <View style={[styles.mark, { backgroundColor: markColour }]}>
+          {status === 'done' ? (
+            <Icon name="check" size={15} color={theme.onTint} strokeWidth={3} />
+          ) : status === 'current' ? (
+            <View style={[styles.markDot, { backgroundColor: theme.onTint }]} />
+          ) : null}
+        </View>
+        {!isLast ? <View style={[styles.thread, { backgroundColor: theme.surfaceActive }]} /> : null}
+      </View>
+
+      <View style={styles.unitBody}>
+        <View style={styles.unitHead}>
+          <ThemedText type="headline">{unit.title}</ThemedText>
+          <ThemedText type="footnote" color="textSecondary">
+            {doneCount === unit.signs.length
+              ? 'Complete'
+              : `${doneCount} of ${unit.signs.length}`}
+          </ThemedText>
+        </View>
+
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.tiles}>
+          {unit.signs.map((sign) => (
+            <SignTile
+              key={sign.id}
+              sign={sign}
+              learned={learned.has(sign.id)}
+              onPress={() => onOpenSign(sign.id)}
+            />
+          ))}
+        </ScrollView>
+
+        {status !== 'ahead' ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Practise ${unit.title}`}
+            onPress={() => onPractise(unit.signs.find((s) => !learned.has(s.id))?.id ?? unit.signs[0].id)}
+            style={({ pressed }) => [
+              styles.practise,
+              {
+                backgroundColor: pressed
+                  ? theme.surfaceActive
+                  : status === 'current'
+                    ? theme.tint
+                    : theme.surface,
+              },
+            ]}>
+            <Icon
+              name="camera"
+              size={17}
+              color={status === 'current' ? theme.onTint : theme.tint}
+              strokeWidth={2}
+            />
+            <ThemedText
+              type="headline"
+              style={{ color: status === 'current' ? theme.onTint : theme.tint }}>
+              {doneCount === unit.signs.length ? 'Practise again' : 'Practise'}
+            </ThemedText>
+          </Pressable>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+function SignTile({
+  sign,
+  learned,
+  onPress,
+}: {
+  sign: SignDefinition;
+  learned: boolean;
+  onPress: () => void;
+}) {
   const theme = useTheme();
   const art = illustrationName(sign);
   const source = art === null ? null : SIGN_ILLUSTRATIONS[art];
 
   return (
-    <Link href={{ pathname: '/learn/[id]', params: { id: sign.id } }} asChild>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${sign.title}. ${sign.cue}`}
-        style={({ pressed }) => [
-          styles.card,
-          { backgroundColor: theme.surfacePrimary, borderColor: theme.border },
-          pressed && styles.pressed,
-        ]}>
-        {source === undefined || source === null ? (
-          <View style={[styles.wordArt, { backgroundColor: theme.surfaceInteractive }]}>
-            <ThemedText type="smallBold" numberOfLines={2} style={styles.wordArtText}>
-              {sign.title}
-            </ThemedText>
-          </View>
-        ) : (
-          <Image source={source} style={styles.art} contentFit="contain" transition={120} />
-        )}
-
-        <ThemedText type="smallBold" numberOfLines={1}>
-          {sign.title}
-        </ThemedText>
-        {sign.isMotionSign ? (
-          <ThemedText type="label" themeColor="warning">
-            MOTION
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${sign.title}. ${sign.cue}`}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.tile,
+        {
+          backgroundColor: pressed ? theme.surfaceActive : theme.surface,
+          borderColor: learned ? theme.live : 'transparent',
+        },
+      ]}>
+      {source === null || source === undefined ? (
+        <View style={styles.tileArt}>
+          <ThemedText type="footnote" numberOfLines={2} style={styles.tileWord}>
+            {sign.title}
           </ThemedText>
-        ) : isRecognizable(sign) ? (
-          <ThemedText type="label" themeColor="live">
-            CAMERA CHECK
-          </ThemedText>
-        ) : (
-          <ThemedText type="label" themeColor="textTertiary">
-            REFERENCE
-          </ThemedText>
-        )}
-      </Pressable>
-    </Link>
+        </View>
+      ) : (
+        <Image source={source} style={styles.tileArt} contentFit="contain" transition={120} />
+      )}
+      <ThemedText type="caption2" numberOfLines={1}>
+        {sign.title.toUpperCase()}
+      </ThemedText>
+    </Pressable>
   );
 }
 
+const RING = 56;
+const RING_STROKE = 5;
+
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-  },
-  header: {
-    paddingHorizontal: Spacing.three,
-    paddingBottom: Spacing.twoHalf,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    gap: Spacing.twoHalf,
-  },
-  titleRow: {
+  daily: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: Space.lg,
+    padding: Space.lg,
+    borderRadius: Radius.card,
   },
-  searchBar: {
+  ring: {
+    width: RING,
+    height: RING,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ringLabel: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dailyText: {
+    flex: 1,
+    gap: 1,
+  },
+  streak: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.two,
-    borderRadius: Radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: Spacing.twoHalf,
-    height: 42,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 14,
-    height: '100%',
-  },
-  categoryScroll: {
-    flexDirection: 'row',
-    gap: Spacing.one,
-    paddingVertical: Spacing.half,
-  },
-  categoryPill: {
-    paddingVertical: Spacing.one,
-    paddingHorizontal: Spacing.twoHalf,
+    gap: Space.xs,
+    height: 34,
+    paddingHorizontal: Space.md,
     borderRadius: Radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
   },
-  scroll: {
-    flex: 1,
+  path: {
+    gap: 0,
   },
-  content: {
-    padding: Spacing.three,
-    gap: Spacing.three,
-  },
-  practiceBanner: {
+  unit: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: Spacing.three,
-    borderRadius: Radius.lg,
-    borderWidth: 1,
+    gap: Space.lg,
   },
-  practiceBannerContent: {
-    flexDirection: 'row',
+  spine: {
     alignItems: 'center',
-    gap: Spacing.twoHalf,
-    flex: 1,
+    width: 28,
   },
-  practiceIconWrap: {
-    width: 44,
-    height: 44,
-    borderRadius: Radius.md,
+  mark: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  practiceTextWrap: {
+  markDot: {
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+  },
+  thread: {
     flex: 1,
-    gap: 2,
+    width: 2,
+    marginVertical: Space.xs,
   },
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.two,
+  unitBody: {
+    flex: 1,
+    gap: Space.md,
+    paddingBottom: Space.xxl,
   },
-  card: {
-    width: '30.8%',
-    minWidth: 96,
-    padding: Spacing.two,
-    borderRadius: Radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
+  unitHead: {
+    gap: 1,
+  },
+  tiles: {
+    gap: Space.sm,
+    paddingRight: Space.lg,
+  },
+  tile: {
+    width: 78,
+    padding: Space.sm,
+    borderRadius: Radius.control,
+    borderWidth: 1.5,
     alignItems: 'center',
-    gap: Spacing.one,
+    gap: Space.xs,
   },
-  art: {
-    width: 72,
-    height: 72,
-  },
-  wordArt: {
-    width: 72,
-    height: 72,
-    borderRadius: Radius.sm,
+  tileArt: {
+    width: 58,
+    height: 58,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: Spacing.one,
   },
-  wordArtText: {
+  tileWord: {
     textAlign: 'center',
   },
-  empty: {
+  practise: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: Spacing.six,
-    gap: Spacing.two,
-  },
-  pressed: {
-    opacity: 0.75,
+    gap: Space.sm,
+    minHeight: HIT,
+    borderRadius: Radius.control,
   },
 });

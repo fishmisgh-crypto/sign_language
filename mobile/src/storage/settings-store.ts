@@ -5,6 +5,7 @@
  * Native: asynchronous AsyncStorage backed (hydrated at startup).
  */
 import type { CameraFacing } from '@/vision/recognizer';
+import type { GateSpeed } from '@/vision/letter-gate';
 import type { SpeechLanguage } from '@/speech/policy';
 import { storageSyncGet, storageSet } from './platform-storage.ts';
 
@@ -12,7 +13,8 @@ export type AppSettings = {
   speechEnabled: boolean;
   speechLanguage: SpeechLanguage;
   speechRate: number;
-  minConfidence: number;
+  /** How long a shape must be held before it lands. See `GATE_SPEEDS`. */
+  readingSpeed: GateSpeed;
   cameraFacing: CameraFacing;
   hapticsEnabled: boolean;
   onboardingCompleted: boolean;
@@ -23,7 +25,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   speechEnabled: true,
   speechLanguage: 'am',
   speechRate: 0.92,
-  minConfidence: 0.72,
+  readingSpeed: 'steady',
   cameraFacing: 'front',
   hapticsEnabled: true,
   onboardingCompleted: false,

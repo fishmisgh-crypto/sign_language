@@ -1,163 +1,153 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Modal, Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Icon } from '@/components/ui/icon';
-import { MinTouchTarget, Motion, Radius, Spacing } from '@/constants/theme';
+import { Button } from '@/components/ui/button';
+import { Icon, type IconName } from '@/components/ui/icon';
+import { Motion, Radius, Space } from '@/constants/theme';
+import { useLayout } from '@/hooks/use-layout';
 import { useTheme } from '@/hooks/use-theme';
 import { SettingsStore } from '@/storage/settings-store';
 
-const STEPS = [
+/**
+ * Three cards, shown once.
+ *
+ * Each one says what a person can do, and nothing says what the app is. An
+ * introduction is the worst place to spend somebody's attention on explanation:
+ * they came to try it.
+ */
+const STEPS: Array<{ icon: IconName; title: string; body: string }> = [
   {
-    icon: 'camera' as const,
-    title: 'Your camera is the sensor',
-    body: 'HandSign uses your phone\'s front camera to detect hand landmarks in real time. No additional hardware needed — just your hand.',
+    icon: 'camera',
+    title: 'Point and read',
+    body: 'Hold the camera up to the signer. Words appear as they are read.',
   },
   {
-    icon: 'hand' as const,
-    title: 'Sign, and the app listens',
-    body: 'Form a handshape from the American manual alphabet and hold it steady inside the frame. The model reads 21 landmarks across your hand and classifies the shape.',
+    icon: 'globe',
+    title: 'Three languages',
+    body: 'English, Amharic and Afaan Oromo — read on screen or aloud.',
   },
   {
-    icon: 'volume-2' as const,
-    title: 'Translated into three languages',
-    body: 'Recognised letters are assembled into words and translated to English, Amharic, and Afaan Oromo — then read aloud if a voice is installed on this device.',
+    icon: 'target',
+    title: 'Learn it yourself',
+    body: 'Practise with the camera and build a streak, a few signs a day.',
   },
 ];
 
 export function OnboardingModal() {
   const theme = useTheme();
+  const { margin, bottom } = useLayout();
   const [step, setStep] = useState(0);
   const [visible, setVisible] = useState(false);
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-  const slideAnim = useRef(new Animated.Value(12)).current;
+
+  const enter = useRef(new Animated.Value(0)).current;
+  const swap = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
-    const settings = SettingsStore.get();
-    if (!settings.onboardingCompleted) {
-      setVisible(true);
-      Animated.parallel([
-        Animated.timing(fadeAnim, { toValue: 1, duration: Motion.slow, useNativeDriver: true }),
-        Animated.timing(slideAnim, { toValue: 0, duration: Motion.slow, useNativeDriver: true }),
-      ]).start();
-    }
-  }, []);
+    return SettingsStore.subscribe((settings) => {
+      const shouldShow = !settings.onboardingCompleted;
+      setVisible(shouldShow);
+      if (shouldShow) {
+        setStep(0);
+        enter.setValue(0);
+        Animated.timing(enter, {
+          toValue: 1,
+          duration: Motion.sheet,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }).start();
+      }
+    });
+  }, [enter]);
 
-  const goToStep = (next: number) => {
-    Animated.parallel([
-      Animated.timing(fadeAnim, { toValue: 0, duration: Motion.fast, useNativeDriver: true }),
-      Animated.timing(slideAnim, { toValue: 8, duration: Motion.fast, useNativeDriver: true }),
-    ]).start(() => {
+  const goTo = (next: number) => {
+    Animated.timing(swap, {
+      toValue: 0,
+      duration: Motion.instant,
+      useNativeDriver: true,
+    }).start(() => {
       setStep(next);
-      slideAnim.setValue(-8);
-      Animated.parallel([
-        Animated.timing(fadeAnim, { toValue: 1, duration: Motion.base, useNativeDriver: true }),
-        Animated.timing(slideAnim, { toValue: 0, duration: Motion.base, useNativeDriver: true }),
-      ]).start();
+      Animated.timing(swap, {
+        toValue: 1,
+        duration: Motion.quick,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start();
     });
   };
 
-  const handleNext = () => {
-    if (step < STEPS.length - 1) {
-      goToStep(step + 1);
-    } else {
-      handleDismiss();
-    }
+  const dismiss = () => {
+    setVisible(false);
+    SettingsStore.update({ onboardingCompleted: true });
   };
-
-  const handleDismiss = () => {
-    Animated.timing(fadeAnim, { toValue: 0, duration: Motion.base, useNativeDriver: true }).start(
-      () => {
-        setVisible(false);
-        SettingsStore.update({ onboardingCompleted: true });
-      },
-    );
-  };
-
-  const current = STEPS[step];
-  const isLast = step === STEPS.length - 1;
 
   if (!visible) return null;
 
+  const current = STEPS[step];
+  const last = step === STEPS.length - 1;
+
   return (
-    <Modal transparent animationType="none" visible={visible} onRequestClose={handleDismiss}>
-      <Animated.View style={[styles.scrim, { opacity: fadeAnim }]}>
+    <Modal transparent animationType="fade" visible={visible} onRequestClose={dismiss}>
+      <View style={[styles.scrim, { backgroundColor: theme.scrimStrong }]}>
         <Animated.View
           style={[
-            styles.sheet,
+            styles.card,
             {
-              backgroundColor: theme.surfacePrimary,
-              borderColor: theme.border,
-              opacity: fadeAnim,
-              transform: [{ translateY: slideAnim }],
+              backgroundColor: theme.surface,
+              marginHorizontal: margin,
+              marginBottom: bottom + Space.lg,
+              opacity: enter,
+              transform: [
+                { translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) },
+              ],
             },
           ]}>
+          <Animated.View style={[styles.body, { opacity: swap }]}>
+            <View style={[styles.glyph, { backgroundColor: theme.tintQuiet }]}>
+              <Icon name={current.icon} size={28} color={theme.tint} strokeWidth={1.8} />
+            </View>
+            <View style={styles.text}>
+              <ThemedText type="title2">{current.title}</ThemedText>
+              <ThemedText type="callout" color="textSecondary">
+                {current.body}
+              </ThemedText>
+            </View>
+          </Animated.View>
 
-          {/* Dismiss button */}
-          <Pressable
-            onPress={handleDismiss}
-            style={[styles.dismissBtn, { backgroundColor: theme.surfaceInteractive }]}
-            accessibilityLabel="Dismiss onboarding">
-            <Icon name="x" size={14} color={theme.textSecondary} />
-          </Pressable>
-
-          {/* Icon illustration */}
-          <View style={[styles.iconWrap, { backgroundColor: theme.surfaceInteractive, borderColor: theme.border }]}>
-            <Icon name={current.icon} size={32} color={theme.brand} strokeWidth={1.5} />
-          </View>
-
-          {/* Step content */}
-          <View style={styles.content}>
-            <ThemedText type="subtitle" style={styles.title}>
-              {current.title}
-            </ThemedText>
-            <ThemedText type="small" themeColor="textSecondary" style={styles.body}>
-              {current.body}
-            </ThemedText>
-          </View>
-
-          {/* Progress indicator */}
-          <View style={styles.progress}>
-            {STEPS.map((_, i) => (
+          <View style={styles.dots}>
+            {STEPS.map((s, i) => (
               <View
-                key={i}
+                key={s.title}
                 style={[
-                  styles.pip,
+                  styles.dot,
                   {
-                    backgroundColor: i === step ? theme.brand : theme.border,
-                    width: i === step ? 20 : 6,
+                    backgroundColor: i === step ? theme.tint : theme.surfaceActive,
+                    width: i === step ? 18 : 6,
                   },
                 ]}
               />
             ))}
           </View>
 
-          {/* Actions */}
           <View style={styles.actions}>
-            {!isLast && (
+            {!last ? (
               <Pressable
-                onPress={handleDismiss}
-                style={({ pressed }) => [styles.skipBtn, pressed && styles.pressed]}>
-                <ThemedText type="small" themeColor="textSecondary">
+                accessibilityRole="button"
+                onPress={dismiss}
+                style={({ pressed }) => [styles.skip, pressed && styles.pressed]}>
+                <ThemedText type="headline" color="textSecondary">
                   Skip
                 </ThemedText>
               </Pressable>
-            )}
-            <Pressable
-              onPress={handleNext}
-              style={({ pressed }) => [
-                styles.nextBtn,
-                { backgroundColor: theme.brand },
-                pressed && styles.pressed,
-              ]}>
-              <ThemedText type="smallBold" style={{ color: theme.onBrand }}>
-                {isLast ? 'Get started' : 'Continue'}
-              </ThemedText>
-              <Icon name="arrow-right" size={14} color={theme.onBrand} />
-            </Pressable>
+            ) : null}
+            <Button
+              label={last ? 'Start' : 'Next'}
+              onPress={() => (last ? dismiss() : goTo(step + 1))}
+              style={styles.next}
+            />
           </View>
         </Animated.View>
-      </Animated.View>
+      </View>
     </Modal>
   );
 }
@@ -165,78 +155,47 @@ export function OnboardingModal() {
 const styles = StyleSheet.create({
   scrim: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.7)',
-    alignItems: 'center',
     justifyContent: 'flex-end',
-    paddingHorizontal: Spacing.three,
-    paddingBottom: Spacing.fiveHalf,
   },
-  sheet: {
-    width: '100%',
-    maxWidth: 440,
-    borderRadius: Radius.xl,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: Spacing.four,
-    gap: Spacing.four,
-  },
-  dismissBtn: {
-    position: 'absolute',
-    top: Spacing.three,
-    right: Spacing.three,
-    width: 32,
-    height: 32,
-    borderRadius: Radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  iconWrap: {
-    width: 72,
-    height: 72,
-    borderRadius: Radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  content: {
-    gap: Spacing.two,
-  },
-  title: {
-    lineHeight: 30,
+  card: {
+    borderRadius: Radius.panel,
+    padding: Space.xxl,
+    gap: Space.xl,
   },
   body: {
-    lineHeight: 22,
+    gap: Space.lg,
   },
-  progress: {
-    flexDirection: 'row',
-    gap: Spacing.one,
+  glyph: {
+    width: 60,
+    height: 60,
+    borderRadius: Radius.card,
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  pip: {
+  text: {
+    gap: Space.sm,
+  },
+  dots: {
+    flexDirection: 'row',
+    gap: Space.xs,
+  },
+  dot: {
     height: 6,
-    borderRadius: Radius.pill,
+    borderRadius: 3,
   },
   actions: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'flex-end',
-    gap: Spacing.two,
+    gap: Space.md,
   },
-  skipBtn: {
-    minHeight: MinTouchTarget,
-    paddingHorizontal: Spacing.three,
-    justifyContent: 'center',
-    alignItems: 'center',
+  skip: {
+    paddingHorizontal: Space.lg,
+    paddingVertical: Space.md,
   },
-  nextBtn: {
-    minHeight: MinTouchTarget,
-    paddingHorizontal: Spacing.four,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    borderRadius: Radius.pill,
-    justifyContent: 'center',
+  next: {
+    flex: 1,
   },
   pressed: {
-    opacity: 0.75,
+    opacity: 0.5,
   },
 });

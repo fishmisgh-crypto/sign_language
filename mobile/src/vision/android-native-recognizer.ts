@@ -1,108 +1,40 @@
 /**
- * Real-time hand landmark detection for Android/iOS using react-native-vision-camera.
+ * The real on-device recognizer.
  *
- * This recognizer runs Google's MediaPipe Hand Landmarker model entirely on-device
- * using vision-camera's frame processor API. The frame processor runs on a native
- * thread and can process frames efficiently without blocking the JS thread.
+ * Pipeline, and where each half lives:
  *
- * Architecture:
- * VisionCamera (native frame capture)
- *   ↓ (frame processor worklet)
- * MediaPipe HandLandmarker (native/WASM)
- *   ↓ (returns 21 landmarks)
- * normalizeHand() → classifyLandmarks()
- *   ↓
- * Emit Prediction (back to JS)
- *   ↓
- * React listeners (session, UI)
+ *   VisionCamera (native camera thread)
+ *     -> MediaPipe HandLandmarker           [Kotlin, modules/hand-landmarks]
+ *     -> 21 landmarks + handedness + mirror flag
+ *     -> canonicalize()                     [this file, JS thread]
+ *     -> classifyLandmarks()  +  MotionTracker
+ *     -> Prediction -> RecognitionSession -> UI
+ *
+ * The class does not touch the camera itself. `useCameraFrameProcessor` drives it
+ * by calling `onLandmarks` once per frame; that split is what keeps this testable
+ * without a device.
  */
 
-import { Platform } from 'react-native';
-import type {
-  CameraFacing,
-  Prediction,
-  PredictionListener,
-  Recognizer,
-} from './recognizer.ts';
+import type { CameraFacing, Recognizer } from './recognizer.ts';
 import { BaseRecognizer, RecognizerUnavailableError } from './recognizer.ts';
-import { normalizeHand, type Landmarks, type Handedness } from './landmarks.ts';
+import { canonicalize, HAND_FEATURES, type Handedness } from './landmarks.ts';
 import { classifyLandmarks } from './classifier.ts';
 import { MotionTracker } from './motion-tracker.ts';
 import { classifyTemporalSequence } from './temporal-classifier.ts';
+import {
+  getHandLandmarksError,
+  getHandsPlugin,
+  isHandLandmarksAvailable,
+  type HandLandmarksResult,
+} from '../../modules/hand-landmarks/index.ts';
 
-/**
- * Initialize MediaPipe Hand Landmarker. This is called once at app startup.
- * The model file is fetched from Google's CDN.
- */
-async function initializeMediaPipe(): Promise<any> {
-  try {
-    // Import the MediaPipe tasks library (WASM-based)
-    const vision = await import('@mediapipe/tasks-vision');
-    
-    // Create HandLandmarker with the model from CDN
-    // The library handles WASM loading internally when using modelAssetPath
-    const HandLandmarker = vision.HandLandmarker;
-    const result = await HandLandmarker.createFromOptions(
-      {
-        baseOptions: {
-          modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker.task',
-          delegate: 'CPU', // GPU delegate not available in worklet context
-        },
-        runningMode: 'VIDEO',
-        numHands: 1,
-        minHandDetectionConfidence: 0.5,
-        minHandPresenceConfidence: 0.5,
-        minTrackingConfidence: 0.5,
-      }
-    );
-    
-    console.log('[MediaPipe] Hand Landmarker initialized');
-    return result;
-  } catch (error) {
-    console.error('[MediaPipe] Initialization failed:', error);
-    throw error;
-  }
-}
-
-/**
- * Convert MediaPipe landmarks (already normalized to 0-1) to the format
- * expected by our classifier (63-element array: 21 landmarks × 3 coords).
- */
-function convertLandmarksToArray(
-  landmarks: Array<{ x: number; y: number; z: number }>
-): Landmarks {
-  const result = new Float32Array(63);
-  for (let i = 0; i < Math.min(21, landmarks.length); i++) {
-    result[i * 3] = landmarks[i].x;
-    result[i * 3 + 1] = landmarks[i].y;
-    result[i * 3 + 2] = landmarks[i].z || 0;
-  }
-  return result;
-}
-
-/**
- * Determine handedness as 'left' or 'right'.
- * MediaPipe's hand detector labels from the camera's perspective.
- */
-function getHandedness(detected: string): Handedness {
-  // MediaPipe returns 'Left' or 'Right' from camera POV
-  return detected.toLowerCase() === 'right' ? 'right' : 'left';
-}
-
-/**
- * Native recognizer for Android/iOS using vision-camera.
- * This class manages the MediaPipe model lifecycle and prediction emission.
- * The actual frame processing happens in a worklet via useCameraFrameProcessor.
- */
-export class AndroidNativeRecognizer extends BaseRecognizer implements Recognizer {
-  readonly id = 'android-native-mediapipe';
+export class NativeRecognizer extends BaseRecognizer implements Recognizer {
+  readonly id: string = 'android-mediapipe';
   readonly isLive = true;
 
-  private handLandmarker: any = null;
   private running = false;
-  private facing: CameraFacing;
-  private motionTracker = new MotionTracker();
-  private initializationError: Error | null = null;
+  private readonly facing: CameraFacing;
+  private readonly motionTracker = new MotionTracker();
 
   constructor(facing: CameraFacing = 'front') {
     super();
@@ -112,141 +44,127 @@ export class AndroidNativeRecognizer extends BaseRecognizer implements Recognize
   async start(): Promise<void> {
     if (this.running) return;
 
-    if (Platform.OS !== 'android' && Platform.OS !== 'ios') {
+    // Fail loudly. A recognizer that silently emits nothing is indistinguishable
+    // on screen from a camera pointed at an empty room, and that ambiguity is the
+    // single most expensive failure mode this pipeline has.
+    if (!isHandLandmarksAvailable()) {
       throw new RecognizerUnavailableError(
-        'AndroidNativeRecognizer is only for Android/iOS platforms'
+        getHandLandmarksError() ?? 'On-device hand tracking is unavailable on this device.',
       );
     }
 
-    try {
-      // Initialize MediaPipe model once
-      if (!this.handLandmarker) {
-        this.handLandmarker = await initializeMediaPipe();
-      }
-
-      this.running = true;
-      console.log(`[${this.id}] Started (facing: ${this.facing})`);
-    } catch (error) {
-      this.running = false;
-      this.initializationError = error instanceof Error ? error : new Error(String(error));
-      console.error(`[${this.id}] Initialization failed:`, error);
+    // The native module can be present while the frame processor plugin fails to
+    // resolve — a VisionCamera runtime that has not installed its proxy yet. That
+    // combination gives a live preview feeding nothing, which is the same
+    // indistinguishable failure by a different route.
+    if (getHandsPlugin() === null) {
       throw new RecognizerUnavailableError(
-        'Failed to initialize hand tracking: ' + (error instanceof Error ? error.message : 'Unknown error')
+        'The camera started, but the hand tracking frame processor did not load. Restarting the app usually clears this.',
       );
     }
+
+    this.motionTracker.reset();
+    this.running = true;
   }
 
   async stop(): Promise<void> {
+    if (!this.running) return;
     this.running = false;
-    console.log(`[${this.id}] Stopped`);
+    this.motionTracker.reset();
+    this.emit({ timestampMs: Date.now(), hand: null });
   }
 
-  /**
-   * Process a camera frame and emit a prediction.
-   * This is called from a worklet context via vision-camera's frame processor.
-   *
-   * @param imageData - Camera frame as an Image object (from vision-camera)
-   * @param timestampMs - Frame timestamp in milliseconds
-   */
-  processFrame(imageData: any, timestampMs: number): void {
-    if (!this.running || !this.handLandmarker) {
-      return;
-    }
-
-    try {
-      // Run MediaPipe on the image
-      const results = this.handLandmarker.detectForVideo(imageData, timestampMs);
-
-      let prediction: Prediction = {
-        timestampMs,
-        hand: null,
-      };
-
-      if (results.landmarks && results.landmarks.length > 0) {
-        const detectedLandmarks = results.landmarks[0];
-        const detectedHandedness = results.handedness[0];
-
-        // Convert landmarks to our format (63-element array)
-        const landmarksArray = convertLandmarksToArray(detectedLandmarks);
-
-        // Apply front-camera x-coordinate mirroring if needed
-        let displayLandmarks = detectedLandmarks;
-        if (this.facing === 'front') {
-          displayLandmarks = detectedLandmarks.map((lm: any) => ({
-            ...lm,
-            x: 1 - lm.x, // Mirror for front camera
-          }));
-        }
-
-        // Normalize using our contract rules
-        const normalizedFeatures = normalizeHand(landmarksArray);
-
-        // Classify static alphabet
-        const staticProbabilities = classifyLandmarks(normalizedFeatures);
-
-        // Track motion for temporal mode
-        const motion = this.motionTracker.update(landmarksArray);
-
-        // Classify temporal sequence if motion detected
-        let temporalProbabilities: Float32Array | undefined;
-        if (motion.mode === 'dynamic' && motion.velocity > 0.05) {
-          try {
-            temporalProbabilities = classifyTemporalSequence(this.motionTracker.getSequence());
-          } catch (e) {
-            // Temporal classification error - just use static
-            temporalProbabilities = undefined;
-          }
-        }
-
-        prediction.hand = {
-          probabilities: staticProbabilities,
-          temporalProbabilities,
-          motionMode: motion.mode,
-          motionVelocity: motion.velocity,
-          handedness: getHandedness(detectedHandedness.categoryName),
-          rawLandmarks: displayLandmarks,
-        };
-      }
-
-      // Emit to all listeners (runs on JS thread from worklet)
-      this.emit(prediction);
-    } catch (error) {
-      // Skip frame on error, don't crash the pipeline
-      console.warn(`[${this.id}] Frame processing error:`, error);
-    }
-  }
-
-  /**
-   * Get the MediaPipe model for direct access (used by frame processor).
-   * This is called from the worklet context.
-   */
-  getHandLandmarker(): any {
-    return this.handLandmarker;
-  }
-
-  /**
-   * Get facing direction for coordinate transformations.
-   */
   getFacing(): CameraFacing {
     return this.facing;
   }
 
+  /** True while a movement is being collected, for the "reading sign…" hint. */
+  get isReadingMotion(): boolean {
+    return this.motionTracker.isCollecting;
+  }
+
   /**
-   * Get initialization error if any (for debugging).
+   * One frame from the camera. `result` is null when no hand was found — which is
+   * a real state, not an error: the contract has no `nothing` class precisely
+   * because no hand means no landmarks.
    */
-  getInitializationError(): Error | null {
-    return this.initializationError;
+  onLandmarks(result: HandLandmarksResult | null, timestampMs: number): void {
+    if (!this.running) return;
+
+    if (result === null || result.error !== undefined || !Array.isArray(result.landmarks)) {
+      this.motionTracker.reset();
+      this.emit({ timestampMs, hand: null });
+      return;
+    }
+
+    const raw = result.landmarks;
+    if (raw.length !== HAND_FEATURES) {
+      this.motionTracker.reset();
+      this.emit({ timestampMs, hand: null });
+      return;
+    }
+
+    const handedness: Handedness = result.handedness.toLowerCase() === 'left' ? 'left' : 'right';
+
+    // The chirality rule, in full. `canonicalize` XORs the buffer's mirroring with
+    // the hand's own chirality, because both mirror the geometry and two mirrors
+    // cancel. Calling `normalizeHand` directly here — as this file used to — skips
+    // that and produces confident, consistently wrong letters rather than an error.
+    const features = canonicalize(raw, result.mirrored, handedness);
+
+    const probabilities = classifyLandmarks(features);
+    const motion = this.motionTracker.pushFrame(features);
+
+    let temporalProbabilities: Float32Array | undefined;
+    if (motion.completedBurst !== null) {
+      try {
+        temporalProbabilities = classifyTemporalSequence(motion.completedBurst);
+      } catch {
+        // A malformed burst is not worth failing a frame over.
+        temporalProbabilities = undefined;
+      }
+    }
+
+    this.emit({
+      timestampMs,
+      hand: {
+        probabilities,
+        temporalProbabilities,
+        motionMode: motion.mode,
+        motionVelocity: motion.velocity,
+        handedness,
+        rawLandmarks: toPreviewLandmarks(raw, result.mirrored, this.facing),
+      },
+    });
   }
 }
 
 /**
- * iOS recognizer - same implementation as Android for now.
- * Vision-camera works identically on both platforms.
+ * Landmarks in *preview* coordinates, for the skeleton overlay.
+ *
+ * Deliberately separate from the classifier's canonical form. The classifier wants
+ * the hand in the orientation it was trained on; the overlay wants it wherever the
+ * user can see it. Conflating the two draws a skeleton that mirrors away from the
+ * hand it is tracking, which reads as a tracking bug rather than a coordinate one.
  */
-export class iOSNativeRecognizer extends AndroidNativeRecognizer {
-  override readonly id = 'ios-native-mediapipe';
+function toPreviewLandmarks(
+  raw: readonly number[],
+  bufferIsMirrored: boolean,
+  facing: CameraFacing,
+): Array<{ x: number; y: number; z: number }> {
+  // The front-camera preview is mirrored for the user; the analysis buffer usually
+  // is not. Flip only when the two disagree.
+  const previewIsMirrored = facing === 'front';
+  const flip = previewIsMirrored !== bufferIsMirrored;
 
-  constructor(facing: CameraFacing = 'front') {
-    super(facing);
+  const points: Array<{ x: number; y: number; z: number }> = [];
+  for (let i = 0; i < 21; i += 1) {
+    const j = i * 3;
+    points.push({
+      x: flip ? 1 - raw[j] : raw[j],
+      y: raw[j + 1],
+      z: raw[j + 2],
+    });
   }
+  return points;
 }

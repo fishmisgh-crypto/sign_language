@@ -9,6 +9,7 @@
  * falling back to this; wiring it in takes an explicit construction at a call
  * site, which is greppable.
  */
+import { DEFAULT_GATE_CONFIG } from './letter-gate.ts';
 import { BaseRecognizer } from './recognizer.ts';
 import type { Prediction } from './recognizer.ts';
 import { LABELS } from './contract.generated.ts';
@@ -47,23 +48,45 @@ export type MockOptions = {
  * Expand a shorthand into a script: letters, `_` for a space, `<` for delete,
  * `.` for a gap with no hand. Each symbol is held long enough to commit.
  */
+/** Milliseconds per frame in a script. Roughly 30fps. */
+export const SCRIPT_FRAME_MS = 33;
+
+/** Frames a letter is held. Enough to clear the gate's agreement count. */
+export const SCRIPT_HOLD_FRAMES = DEFAULT_GATE_CONFIG.framesToCommit + 4;
+
+/**
+ * Frames of empty view between letters, and how long that is in milliseconds.
+ *
+ * Sized so a whole letter-plus-gap cycle clears the gate's quiet window; without
+ * that the gate correctly swallows half of every script and the failure reads as a
+ * bug in the session rather than in the fixture.
+ *
+ * Exported because it is a real constraint on any test that also sets a pause: a
+ * `wordPauseMs` shorter than this gap ends a word between two letters, which is
+ * true behaviour and a broken fixture.
+ */
+export const SCRIPT_GAP_FRAMES = Math.max(
+  9,
+  Math.ceil(DEFAULT_GATE_CONFIG.refractoryMs / SCRIPT_FRAME_MS) - SCRIPT_HOLD_FRAMES + 2,
+);
+export const SCRIPT_GAP_MS = SCRIPT_GAP_FRAMES * SCRIPT_FRAME_MS;
+
 export function scriptFrom(shorthand: string, confidence = 0.94): ScriptStep[] {
+  const hold = SCRIPT_HOLD_FRAMES;
+  const gapFrames = SCRIPT_GAP_FRAMES;
+
   const steps: ScriptStep[] = [];
   for (const c of shorthand) {
     if (c === '.') {
-      steps.push({ label: null, confidence: 0, frames: 9 });
+      steps.push({ label: null, confidence: 0, frames: gapFrames });
       continue;
     }
     const label: Label =
       c === '_' ? 'space' : c === '<' ? 'del' : (c.toUpperCase() as Label);
-    // 12 frames held plus a 9-frame gap is ~690ms per letter at 30fps, which
-    // is both a realistic fingerspelling pace and comfortably clear of the
-    // gate's 600ms refractory window. A faster script would have the gate
-    // correctly swallowing letters, which looks like a bug and is not one.
-    steps.push({ label, confidence, frames: 12 });
-    // The gap is what releases the previous pose, and is how a real signer
-    // moves between handshapes.
-    steps.push({ label: null, confidence: 0, frames: 9 });
+    steps.push({ label, confidence, frames: hold });
+    // The gap is what releases the previous shape, and is what a real signer does
+    // moving between letters.
+    steps.push({ label: null, confidence: 0, frames: gapFrames });
   }
   return steps;
 }

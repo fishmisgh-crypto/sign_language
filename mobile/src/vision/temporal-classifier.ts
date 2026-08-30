@@ -1,31 +1,24 @@
 /**
- * Real-time 1D Temporal CNN Forward Pass for Dynamic Sign Recognition.
+ * The word reader's forward pass, on the phone.
  *
- * Architecture:
- * Conv1D(126 -> 64, k=3, ReLU) + BN -> MaxPool1D(2) -> Conv1D(64 -> 64, k=3, ReLU) + BN ->
- * GlobalAvgPool1D -> Dense(64 -> 48, ReLU) -> Dense(48 -> 6, Softmax)
+ * Walks the exported layer list in order rather than hard-coding a shape. The
+ * previous version implemented one specific network — two convolutions, a pool, two
+ * dense layers — which meant the architecture lived in two places, and improving the
+ * model meant hand-editing this file to match. Now a deeper model ships by
+ * re-exporting.
  *
- * Runs inference over a temporal window of T=32 frames (126 features/frame)
- * in <0.4ms with zero memory allocations during live camera streaming.
+ * Batch normalisation never appears here: it is folded into the preceding convolution
+ * at export, which is exact rather than approximate. `temporal-parity.test.ts` checks
+ * this against Keras's own answers on real held-out windows, so a mistake in either
+ * the fold or this loop fails a test rather than a user.
+ *
+ * ReLU is implicit after every convolution and every dense layer but the last, which
+ * is softmax. That is the shape every exported model has had; a model that broke the
+ * assumption would fail parity immediately.
  */
-
 import {
-  BN1_BETA,
-  BN1_GAMMA,
-  BN1_MEAN,
-  BN1_VAR,
-  BN2_BETA,
-  BN2_GAMMA,
-  BN2_MEAN,
-  BN2_VAR,
-  CONV1_BIAS,
-  CONV1_WEIGHTS,
-  CONV2_BIAS,
-  CONV2_WEIGHTS,
-  DENSE1_BIAS,
-  DENSE1_WEIGHTS,
-  DENSE_OUT_BIAS,
-  DENSE_OUT_WEIGHTS,
+  TEMPORAL_LAYERS,
+  type TemporalLayer,
 } from './temporal-weights.generated.ts';
 import {
   TEMPORAL_FEATURES_PER_FRAME,
@@ -33,134 +26,156 @@ import {
   TEMPORAL_TIMESTEPS,
 } from './temporal-contract.generated.ts';
 
-const T = TEMPORAL_TIMESTEPS; // 32
-const F = TEMPORAL_FEATURES_PER_FRAME; // 126
-const C1 = 64;
-const C2 = 64;
-const POOL_T = T / 2; // 16
-const H1 = 48;
-const NUM_CLASSES = TEMPORAL_OUTPUT_CLASSES; // 6
-const EPS = 1e-3;
+const T = TEMPORAL_TIMESTEPS;
+const F = TEMPORAL_FEATURES_PER_FRAME;
 
-// Static pre-allocated intermediate buffers
-const conv1Buffer = new Float32Array(T * C1); // 32 x 64
-const poolBuffer = new Float32Array(POOL_T * C1); // 16 x 64
-const conv2Buffer = new Float32Array(POOL_T * C2); // 16 x 64
-const gapBuffer = new Float32Array(C2); // 64
-const dense1Buffer = new Float32Array(H1); // 48
+/** [steps, channels] — the shape flowing between layers. */
+type Activation = {
+  steps: number;
+  channels: number;
+  data: Float32Array;
+};
 
+/**
+ * Classify one window: [T x F] flattened, row-major by timestep.
+ *
+ * Returns a zero vector for a malformed window rather than throwing. This runs inside
+ * the camera loop, where the right response to one bad frame is to skip it.
+ */
 export function classifyTemporalSequence(sequence: Float32Array): Float32Array {
-  const output = new Float32Array(NUM_CLASSES);
   if (sequence.length !== T * F) {
-    return output;
+    return new Float32Array(TEMPORAL_OUTPUT_CLASSES);
   }
 
-  // 1. Conv1D 1: Input (32 x 126) -> Output (32 x 64) with same padding (k=3, pad=1)
-  for (let t = 0; t < T; t += 1) {
-    for (let c_out = 0; c_out < C1; c_out += 1) {
-      let sum = CONV1_BIAS[c_out];
-      for (let k = 0; k < 3; k += 1) {
-        const in_t = t + k - 1; // k=0 -> t-1, k=1 -> t, k=2 -> t+1
-        if (in_t >= 0 && in_t < T) {
-          const in_offset = in_t * F;
-          for (let c_in = 0; c_in < F; c_in += 1) {
-            sum += sequence[in_offset + c_in] * CONV1_WEIGHTS[(k * F + c_in) * C1 + c_out];
-          }
+  let current: Activation = { steps: T, channels: F, data: sequence };
+
+  for (const layer of TEMPORAL_LAYERS) {
+    current = apply(layer, current);
+  }
+
+  return current.data;
+}
+
+function apply(layer: TemporalLayer, input: Activation): Activation {
+  switch (layer.type) {
+    case 'conv':
+      return convolve(layer, input);
+    case 'maxpool':
+      return maxPool(layer.size, input);
+    case 'gap':
+      return globalAveragePool(input);
+    case 'dense':
+      return dense(layer, input);
+  }
+}
+
+/**
+ * Same-padded 1D convolution with ReLU.
+ *
+ * Weights are indexed `[k][in][out]`, matching Keras's own layout, so the exporter
+ * can ravel them without transposing — one fewer place for the two sides to disagree.
+ */
+function convolve(
+  layer: Extract<TemporalLayer, { type: 'conv' }>,
+  input: Activation,
+): Activation {
+  const { kernel, out: channelsOut, weights, bias } = layer;
+  const { steps, channels: channelsIn, data } = input;
+
+  // "same" padding: the kernel is centred, so it hangs off each end by half its width.
+  const pad = Math.floor(kernel / 2);
+  const result = new Float32Array(steps * channelsOut);
+
+  for (let t = 0; t < steps; t += 1) {
+    const outOffset = t * channelsOut;
+    for (let co = 0; co < channelsOut; co += 1) {
+      let sum = bias[co];
+      for (let k = 0; k < kernel; k += 1) {
+        const source = t + k - pad;
+        if (source < 0 || source >= steps) continue;
+        const inOffset = source * channelsIn;
+        const weightOffset = k * channelsIn * channelsOut;
+        for (let ci = 0; ci < channelsIn; ci += 1) {
+          sum += data[inOffset + ci] * weights[weightOffset + ci * channelsOut + co];
         }
       }
-
-      // Conv1D ReLU
-      const relu_val = sum > 0 ? sum : 0;
-
-      // Batch Normalization 1: y = gamma * (x - mean) / sqrt(var + eps) + beta
-      const mean = BN1_MEAN[c_out];
-      const variance = BN1_VAR[c_out];
-      const gamma = BN1_GAMMA[c_out];
-      const beta = BN1_BETA[c_out];
-      const std = Math.sqrt(variance + EPS);
-      conv1Buffer[t * C1 + c_out] = gamma * ((relu_val - mean) / std) + beta;
+      result[outOffset + co] = sum > 0 ? sum : 0;
     }
   }
 
-  // 2. MaxPool1D (pool_size=2): 32 x 64 -> 16 x 64
-  for (let pt = 0; pt < POOL_T; pt += 1) {
-    const t0 = pt * 2;
-    const t1 = pt * 2 + 1;
-    for (let c = 0; c < C1; c += 1) {
-      const v0 = conv1Buffer[t0 * C1 + c];
-      const v1 = conv1Buffer[t1 * C1 + c];
-      poolBuffer[pt * C1 + c] = v0 > v1 ? v0 : v1;
-    }
-  }
+  return { steps, channels: channelsOut, data: result };
+}
 
-  // 3. Conv1D 2: Input (16 x 64) -> Output (16 x 64) with same padding (k=3, pad=1)
-  for (let t = 0; t < POOL_T; t += 1) {
-    for (let c_out = 0; c_out < C2; c_out += 1) {
-      let sum = CONV2_BIAS[c_out];
-      for (let k = 0; k < 3; k += 1) {
-        const in_t = t + k - 1;
-        if (in_t >= 0 && in_t < POOL_T) {
-          const in_offset = in_t * C1;
-          for (let c_in = 0; c_in < C1; c_in += 1) {
-            sum += poolBuffer[in_offset + c_in] * CONV2_WEIGHTS[(k * C1 + c_in) * C2 + c_out];
-          }
-        }
+/** Max over non-overlapping windows. A trailing partial window is dropped, as Keras does. */
+function maxPool(size: number, input: Activation): Activation {
+  const { steps, channels, data } = input;
+  const outSteps = Math.floor(steps / size);
+  const result = new Float32Array(outSteps * channels);
+
+  for (let t = 0; t < outSteps; t += 1) {
+    for (let c = 0; c < channels; c += 1) {
+      let best = -Infinity;
+      for (let k = 0; k < size; k += 1) {
+        const value = data[(t * size + k) * channels + c];
+        if (value > best) best = value;
       }
-
-      // Conv1D 2 ReLU
-      const relu_val = sum > 0 ? sum : 0;
-
-      // Batch Normalization 2
-      const mean = BN2_MEAN[c_out];
-      const variance = BN2_VAR[c_out];
-      const gamma = BN2_GAMMA[c_out];
-      const beta = BN2_BETA[c_out];
-      const std = Math.sqrt(variance + EPS);
-      conv2Buffer[t * C2 + c_out] = gamma * ((relu_val - mean) / std) + beta;
+      result[t * channels + c] = best;
     }
   }
 
-  // 4. GlobalAveragePooling1D: 16 x 64 -> 64
-  for (let c = 0; c < C2; c += 1) {
+  return { steps: outSteps, channels, data: result };
+}
+
+/** Mean over time, collapsing to one row. */
+function globalAveragePool(input: Activation): Activation {
+  const { steps, channels, data } = input;
+  const result = new Float32Array(channels);
+
+  for (let c = 0; c < channels; c += 1) {
     let sum = 0;
-    for (let t = 0; t < POOL_T; t += 1) {
-      sum += conv2Buffer[t * C2 + c];
+    for (let t = 0; t < steps; t += 1) sum += data[t * channels + c];
+    result[c] = sum / steps;
+  }
+
+  return { steps: 1, channels, data: result };
+}
+
+/** Fully connected, with ReLU or softmax. */
+function dense(
+  layer: Extract<TemporalLayer, { type: 'dense' }>,
+  input: Activation,
+): Activation {
+  const { in: inDim, out: outDim, activation, weights, bias } = layer;
+  const result = new Float32Array(outDim);
+
+  for (let j = 0; j < outDim; j += 1) {
+    let sum = bias[j];
+    for (let i = 0; i < inDim; i += 1) {
+      sum += input.data[i] * weights[i * outDim + j];
     }
-    gapBuffer[c] = sum / POOL_T;
+    result[j] = sum;
   }
 
-  // 5. Dense 1: 64 -> 48 + ReLU
-  for (let j = 0; j < H1; j += 1) {
-    let sum = DENSE1_BIAS[j];
-    for (let i = 0; i < C2; i += 1) {
-      sum += gapBuffer[i] * DENSE1_WEIGHTS[i * H1 + j];
+  if (activation === 'relu') {
+    for (let j = 0; j < outDim; j += 1) {
+      if (result[j] < 0) result[j] = 0;
     }
-    dense1Buffer[j] = sum > 0 ? sum : 0;
+    return { steps: 1, channels: outDim, data: result };
   }
 
-  // 6. Dense Output: 48 -> 6 + Softmax
-  let maxVal = -Infinity;
-  for (let j = 0; j < NUM_CLASSES; j += 1) {
-    let sum = DENSE_OUT_BIAS[j];
-    for (let i = 0; i < H1; i += 1) {
-      sum += dense1Buffer[i] * DENSE_OUT_WEIGHTS[i * NUM_CLASSES + j];
-    }
-    output[j] = sum;
-    if (sum > maxVal) maxVal = sum;
+  // Softmax, shifted by the maximum so a large logit cannot overflow the exponential.
+  let max = -Infinity;
+  for (let j = 0; j < outDim; j += 1) if (result[j] > max) max = result[j];
+
+  let total = 0;
+  for (let j = 0; j < outDim; j += 1) {
+    const value = Math.exp(result[j] - max);
+    result[j] = value;
+    total += value;
+  }
+  if (total > 0) {
+    for (let j = 0; j < outDim; j += 1) result[j] /= total;
   }
 
-  let expSum = 0;
-  for (let j = 0; j < NUM_CLASSES; j += 1) {
-    const exp = Math.exp(output[j] - maxVal);
-    output[j] = exp;
-    expSum += exp;
-  }
-
-  if (expSum > 0) {
-    for (let j = 0; j < NUM_CLASSES; j += 1) {
-      output[j] /= expSum;
-    }
-  }
-
-  return output;
+  return { steps: 1, channels: outDim, data: result };
 }

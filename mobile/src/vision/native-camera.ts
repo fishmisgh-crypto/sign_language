@@ -1,105 +1,88 @@
 /**
- * Vision Camera frame processor integration.
+ * The bridge from VisionCamera's frame-processor thread back to React.
  *
- * This bridges react-native-vision-camera with the hand tracking recognizer.
- * Uses vision-camera's frame processor API to efficiently process camera frames
- * in a native thread, then emits predictions back to React.
+ * THREE RULES, EACH LEARNED THE HARD WAY
  *
- * Performance target: 20-30 FPS on Android devices
+ * 1. `useFrameProcessor` is a hook. The previous version returned early before
+ *    calling it, so mounting the camera changed the hook order and React tore the
+ *    tree down. Every hook here runs unconditionally; the *value* is what varies.
+ *
+ * 2. A worklet runs on a different JS runtime. It cannot call a method on a class
+ *    instance from the React runtime — the old code called
+ *    `recognizer.getHandLandmarker()` inside the worklet, which can only ever fail.
+ *    Only plain data crosses the boundary, via `Worklets.createRunOnJS`.
+ *
+ * 3. The result of the native plugin is a plain object by construction. Anything
+ *    richer silently fails to marshal.
  */
 
-import { useEffect, useRef } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { Platform } from 'react-native';
-import type { Frame } from 'react-native-vision-camera';
-import { useFrameProcessor } from 'react-native-vision-camera';
-import { runOnJS } from 'react-native-reanimated';
-import type { AndroidNativeRecognizer } from './android-native-recognizer.ts';
+
+import { getHandsPlugin, type HandLandmarksResult } from '../../modules/hand-landmarks/index.ts';
+import type { NativeRecognizer } from './android-native-recognizer.ts';
 
 /**
- * Vision Camera frame processor hook.
+ * Frames per second handed to the detector.
  *
- * Attaches a frame processor to the camera that:
- * 1. Receives raw camera frames from the native camera thread
- * 2. Converts frames to MediaPipe-compatible format
- * 3. Runs hand landmark detection
- * 4. Emits predictions to listeners
+ * The bound is MediaPipe, not the classifier — CPU inference costs roughly 40-60ms
+ * a frame on a mid-range phone. Asking for more than it can deliver does not make
+ * it faster; it exhausts CameraX's six-deep image buffer and every frame logs
+ * "maxImages (6) has already been acquired".
  *
- * Usage:
- * ```tsx
- * const cameraRef = useRef<CameraDevice>(null);
- * const recognizer = useRecognizer(...);
- * useCameraFrameProcessor(cameraRef, recognizer, isActive);
- * 
- * <CameraView
- *   ref={cameraRef}
- *   // ...frame processor attached automatically
- * />
- * ```
- *
- * The frame processor runs on the camera thread (not JS), so expensive
- * work like ML inference won't block the UI.
+ * 12fps still clears the letter gate's three-frame commit in 250ms, which is well
+ * inside the time a person holds a handshape.
  */
+const TARGET_FPS = 12;
+
 export function useCameraFrameProcessor(
-  cameraRef: React.RefObject<Camera | null>,
-  recognizer: AndroidNativeRecognizer | null,
+  recognizer: NativeRecognizer | null,
   isActive: boolean,
 ) {
-  const timestampRef = useRef(0);
+  // Held in a ref so the worklet's JS callback always reaches the current
+  // recognizer without the frame processor being rebuilt (which would reset the
+  // camera's frame-processor context and drop a few frames every render).
+  const recognizerRef = useRef(recognizer);
+  recognizerRef.current = recognizer;
 
-  // Create the frame processor worklet
-  const frameProcessor = useFrameProcessor((frame: Frame) => {
-    'worklet';
+  const onResult = useCallback((result: HandLandmarksResult | null, timestampMs: number) => {
+    recognizerRef.current?.onLandmarks(result, timestampMs);
+  }, []);
 
-    if (!isActive || !recognizer) {
-      return;
-    }
+  return useMemo(() => {
+    if (Platform.OS !== 'android' || !isActive) return undefined;
 
+    let visionCamera: typeof import('react-native-vision-camera');
+    let workletsCore: typeof import('react-native-worklets-core');
     try {
-      const handLandmarker = recognizer.getHandLandmarker();
-      if (!handLandmarker) {
-        return;
-      }
-
-      // Get current timestamp
-      const timestampMs = frame.timestamp ?? timestampRef.current;
-      timestampRef.current = timestampMs;
-
-      // Extract image data from frame
-      // Vision camera provides frames in various formats; we need to
-      // convert to a format MediaPipe understands (usually an HTMLImageElement
-      // or canvas for web, or a platform-specific image object for native)
-      const image = frame.image;
-
-      if (!image) {
-        return;
-      }
-
-      // Call the recognizer's processFrame method
-      // This runs the hand detection and emits predictions
-      runOnJS(recognizer.processFrame)(image, timestampMs);
-    } catch (error) {
-      console.warn('[Frame Processor] Error:', error);
-    }
-  }, [isActive, recognizer]);
-
-  // Attach the frame processor to the camera
-  useEffect(() => {
-    if (!cameraRef.current || !isActive || Platform.OS === 'web') {
-      return;
+      visionCamera = require('react-native-vision-camera');
+      workletsCore = require('react-native-worklets-core');
+    } catch {
+      return undefined;
     }
 
-    try {
-      cameraRef.current.setFrameProcessor(frameProcessor);
-    } catch (error) {
-      console.warn('[Camera] Failed to attach frame processor:', error);
-    }
+    const plugin = getHandsPlugin();
+    if (plugin === null) return undefined;
 
-    return () => {
-      try {
-        cameraRef.current?.setFrameProcessor(null);
-      } catch (e) {
-        // Ignore cleanup errors
-      }
-    };
-  }, [frameProcessor, isActive, cameraRef]);
+    const runOnJs = workletsCore.Worklets.createRunOnJS(onResult);
+    const minIntervalMs = 1000 / TARGET_FPS;
+
+    // A shared value, not a captured `{ value: 0 }`. Plain objects closed over by
+    // a worklet are copied into the worklet runtime, so mutations to one do not
+    // survive between frames — the throttle would silently never throttle.
+    const lastRun = workletsCore.Worklets.createSharedValue(0);
+
+    return visionCamera.createFrameProcessor((frame) => {
+      'worklet';
+
+      // Throttle inside the worklet, not on the JS side: skipping here costs one
+      // comparison, whereas skipping after the hop has already paid for the hop.
+      const timestampMs = frame.timestamp / 1_000_000;
+      if (timestampMs - lastRun.value < minIntervalMs) return;
+      lastRun.value = timestampMs;
+
+      const result = plugin.call(frame) as unknown as HandLandmarksResult | null;
+      runOnJs(result ?? null, timestampMs);
+    });
+  }, [isActive, onResult]);
 }

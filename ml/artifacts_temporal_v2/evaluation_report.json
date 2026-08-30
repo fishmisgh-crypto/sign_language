@@ -1,0 +1,65 @@
+{
+  "selected_architecture": "wide 1D CNN + augmentation, batch-norm folded at export",
+  "timesteps": 32,
+  "features": 126,
+  "classes": [
+    "boy",
+    "bye",
+    "close",
+    "dad",
+    "drink",
+    "finish"
+  ],
+  "val_accuracy": 0.8100558659217877,
+  "macro_f1": 0.8075893243251122,
+  "per_class_recall": {
+    "boy": 0.8666666666666667,
+    "bye": 0.8125,
+    "close": 0.84375,
+    "dad": 0.7741935483870968,
+    "drink": 0.875,
+    "finish": 0.6363636363636364
+  },
+  "per_class_precision": {
+    "boy": 0.896551724137931,
+    "bye": 0.6190476190476191,
+    "close": 0.7941176470588235,
+    "dad": 0.96,
+    "drink": 0.9333333333333333,
+    "finish": 0.7368421052631579
+  },
+  "per_class_f1": {
+    "boy": 0.8813559322033899,
+    "bye": 0.7027027027027026,
+    "close": 0.8181818181818182,
+    "dad": 0.8571428571428571,
+    "drink": 0.9032258064516129,
+    "finish": 0.6829268292682926
+  },
+  "train_samples": 369,
+  "train_samples_augmented": 2583,
+  "val_samples": 179,
+  "val_participants": [
+    "28656",
+    "32319",
+    "36257",
+    "37779",
+    "4718",
+    "49445",
+    "62590"
+  ],
+  "parameters": 255750,
+  "augmentation": [
+    "scale 0.92-1.08",
+    "rotation +-0.20 rad",
+    "translation sigma 0.02",
+    "point jitter sigma 0.012",
+    "time warp 0.8-1.0 span",
+    "frame drop up to 3"
+  ],
+  "previous": {
+    "val_accuracy": 0.7877094745635986,
+    "macro_f1": 0.7888467064056508
+  },
+  "improved": true
+}

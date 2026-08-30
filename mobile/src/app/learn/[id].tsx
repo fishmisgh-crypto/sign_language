@@ -1,342 +1,240 @@
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
-import { BottomTabInset, MinTouchTarget, Radius, Spacing } from '@/constants/theme';
-import { SIGNS, illustrationName, isRecognizable } from '@/data/content';
+import { DetailScreen, Empty } from '@/components/ui/screen';
+import { Radius, Space } from '@/constants/theme';
+import { illustrationName, SIGNS } from '@/data/content';
 import { SIGN_ILLUSTRATIONS } from '@/data/illustrations.generated';
 import { useTheme } from '@/hooks/use-theme';
-import { PER_CLASS_RECALL, type Label } from '@/vision/contract.generated';
+import { ProgressStore } from '@/storage/progress-store';
 
+/**
+ * One sign, taught.
+ *
+ * The picture, then the steps to form it, then the mistake people actually make.
+ * That last one is the most valuable line in the dataset and used to be buried under
+ * two callouts nobody needed.
+ */
 export default function SignDetailScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const router = useRouter();
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
+  const [learned, setLearned] = useState(false);
 
-  const sign = typeof id === 'string' ? SIGNS.find((s) => s.id === id) : null;
+  const sign = typeof id === 'string' ? SIGNS.find((s) => s.id === id) : undefined;
 
-  if (sign === null || sign === undefined) {
+  useEffect(
+    () => ProgressStore.subscribe((p) => setLearned(id !== undefined && p.learned.includes(id))),
+    [id],
+  );
+
+  if (sign === undefined) {
     return (
-      <View style={[styles.root, { backgroundColor: theme.background }]}>
-        <View style={styles.emptyWrap}>
-          <Icon name="info" size={32} color={theme.textTertiary} />
-          <ThemedText type="subtitle">Sign not found</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            This sign is not part of the current catalog.
-          </ThemedText>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.back()}
-            style={({ pressed }) => [
-              styles.backBtn,
-              { backgroundColor: theme.brand },
-              pressed && styles.pressed,
-            ]}>
-            <ThemedText type="smallBold" style={{ color: theme.onBrand }}>
-              Back to Catalog
-            </ThemedText>
-          </Pressable>
-        </View>
-      </View>
+      <DetailScreen title="Sign" onBack={() => router.back()}>
+        <Empty
+          icon="search"
+          title="Not in the course"
+          detail="This sign is not part of the catalogue yet."
+        />
+      </DetailScreen>
     );
   }
 
   const art = illustrationName(sign);
   const source = art === null ? null : SIGN_ILLUSTRATIONS[art];
-  const recall = isRecognizable(sign) ? PER_CLASS_RECALL[sign.id as Label] : undefined;
 
   return (
-    <View style={[styles.root, { backgroundColor: theme.background }]}>
-      {/* Top Bar */}
-      <View style={[styles.topBar, { paddingTop: insets.top + Spacing.two, borderColor: theme.border }]}>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.back()}
-          style={({ pressed }) => [styles.navBtn, pressed && styles.pressed]}>
-          <Icon name="arrow-right" size={16} color={theme.text} style={{ transform: [{ rotate: '180deg' }] }} />
-        </Pressable>
-        <ThemedText type="smallBold">{sign.title}</ThemedText>
-        <View style={{ width: 36 }} />
+    <DetailScreen
+      title={sign.title}
+      onBack={() => router.back()}
+      footer={
+        <Button
+          label={learned ? 'Practise again' : 'Practise with the camera'}
+          icon="camera"
+          size="large"
+          fullWidth
+          onPress={() => router.push({ pathname: '/learn/practice', params: { id: sign.id } })}
+        />
+      }>
+      <View style={[styles.hero, { backgroundColor: theme.surface }]}>
+        {source === null || source === undefined ? (
+          <ThemedText type="displayLarge">{sign.title}</ThemedText>
+        ) : (
+          <Image source={source} style={styles.art} contentFit="contain" transition={160} />
+        )}
+
+        {learned ? (
+          <View style={[styles.learned, { backgroundColor: theme.live }]}>
+            <Icon name="check" size={13} color={theme.onTint} strokeWidth={3} />
+            <ThemedText type="caption2" style={{ color: theme.onTint }}>
+              LEARNED
+            </ThemedText>
+          </View>
+        ) : null}
       </View>
 
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={[
-          styles.content,
-          { paddingBottom: insets.bottom + BottomTabInset + Spacing.six },
-        ]}
-        showsVerticalScrollIndicator={false}>
+      <View style={styles.lead}>
+        <ThemedText type="title1">{sign.title}</ThemedText>
+        <ThemedText type="body" color="textSecondary">
+          {sign.cue}
+        </ThemedText>
+      </View>
 
-        {/* Hero Card with Hand Illustration */}
-        <View style={[styles.heroCard, { backgroundColor: theme.surfacePrimary, borderColor: theme.border }]}>
-          {source !== undefined && source !== null ? (
-            <Image source={source} style={styles.art} contentFit="contain" transition={120} />
-          ) : (
-            <View style={[styles.wordArt, { backgroundColor: theme.surfaceInteractive }]}>
-              <ThemedText type="display" style={styles.wordArtText}>
-                {sign.title}
-              </ThemedText>
-            </View>
-          )}
-
-          <View style={styles.heroDetails}>
-            <View style={styles.titleRow}>
-              <ThemedText type="title">{sign.title}</ThemedText>
-              {sign.isMotionSign ? (
-                <View style={[styles.badge, { backgroundColor: `${theme.warning}22`, borderColor: theme.warning }]}>
-                  <ThemedText type="label" themeColor="warning">
-                    MOTION SIGN
+      {sign.breakdownSteps.length > 0 ? (
+        <View style={styles.block}>
+          <ThemedText type="caption2" color="textSecondary">
+            HOW TO FORM IT
+          </ThemedText>
+          <View style={[styles.steps, { backgroundColor: theme.surface }]}>
+            {sign.breakdownSteps.map((step, index) => (
+              <View key={step} style={styles.step}>
+                <View style={[styles.stepNumber, { backgroundColor: theme.tintQuiet }]}>
+                  <ThemedText type="caption2" style={{ color: theme.tint }}>
+                    {index + 1}
                   </ThemedText>
                 </View>
-              ) : isRecognizable(sign) ? (
-                <View style={[styles.badge, { backgroundColor: `${theme.live}22`, borderColor: theme.live }]}>
-                  <ThemedText type="label" themeColor="live">
-                    CAMERA VERIFIED
-                  </ThemedText>
-                </View>
-              ) : (
-                <View style={[styles.badge, { backgroundColor: theme.surfaceInteractive, borderColor: theme.border }]}>
-                  <ThemedText type="label" themeColor="textTertiary">
-                    DICTIONARY ONLY
-                  </ThemedText>
-                </View>
-              )}
-            </View>
-            <ThemedText type="default" themeColor="textSecondary">
-              {sign.cue}
-            </ThemedText>
+                <ThemedText type="callout" style={styles.stepText}>
+                  {step}
+                </ThemedText>
+              </View>
+            ))}
           </View>
         </View>
+      ) : null}
 
-        {/* Motion Sign Notice */}
-        {sign.isMotionSign && sign.motionDescription !== null && (
-          <Callout
-            title="Motion Gesture"
-            tone="warning"
-            body={`${sign.motionDescription} HandSign reads still handshapes, so ${sign.title} is always marked as unsure with tap-to-commit.`}
-          />
-        )}
+      {sign.motionDescription !== null ? (
+        <Note icon="waveform" tone={theme.tint} title="It moves" body={sign.motionDescription} />
+      ) : null}
 
-        {/* Common Mistakes */}
-        {sign.commonMistake !== null && sign.commonMistake.length > 0 && (
-          <Callout title="Common Mistake" tone="neutral" body={sign.commonMistake} />
-        )}
+      {sign.commonMistake !== null && sign.commonMistake.length > 0 ? (
+        <Note icon="info" tone={theme.warning} title="Watch out for" body={sign.commonMistake} />
+      ) : null}
 
-        {/* Sample Words */}
-        {sign.sampleWords.length > 0 && (
-          <View style={styles.section}>
-            <ThemedText type="label" themeColor="textTertiary">
-              COMMONLY USED IN
-            </ThemedText>
-            <View style={styles.chipRow}>
-              {sign.sampleWords.map((word: string) => (
-                <View
-                  key={word}
-                  style={[styles.chip, { backgroundColor: theme.surfaceInteractive, borderColor: theme.border }]}>
-                  <ThemedText type="small">{word}</ThemedText>
-                </View>
-              ))}
-            </View>
+      {sign.sampleWords.length > 0 ? (
+        <View style={styles.block}>
+          <ThemedText type="caption2" color="textSecondary">
+            SHOWS UP IN
+          </ThemedText>
+          <View style={styles.chips}>
+            {sign.sampleWords.map((word) => (
+              <View key={word} style={[styles.chip, { backgroundColor: theme.surface }]}>
+                <ThemedText type="subhead">{word}</ThemedText>
+              </View>
+            ))}
           </View>
-        )}
-
-        {/* Accuracy Info */}
-        {isRecognizable(sign) && recall !== undefined ? (
-          <Callout
-            title="Measured Verification Recall"
-            tone="neutral"
-            body={`${Math.round(recall * 100)}% on held-out test captures. Performance may vary under differing lighting and camera angles.`}
-          />
-        ) : (
-          <Callout
-            title="Reference Only"
-            tone="neutral"
-            body="This sign is included for learning and reference purposes."
-          />
-        )}
-
-        {/* Action Buttons */}
-        <View style={styles.actions}>
-          {isRecognizable(sign) && (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => router.push({ pathname: '/learn/practice', params: { id: sign.id } })}
-              style={({ pressed }) => [
-                styles.primaryBtn,
-                { backgroundColor: theme.brand },
-                pressed && styles.pressed,
-              ]}>
-              <Icon name="camera" size={16} color={theme.onBrand} />
-              <ThemedText type="smallBold" style={{ color: theme.onBrand }}>
-                Practice with Camera
-              </ThemedText>
-            </Pressable>
-          )}
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.back()}
-            style={({ pressed }) => [
-              styles.secondaryBtn,
-              { backgroundColor: theme.surfaceInteractive, borderColor: theme.border },
-              pressed && styles.pressed,
-            ]}>
-            <ThemedText type="smallBold">Back to Catalog</ThemedText>
-          </Pressable>
         </View>
-      </ScrollView>
-    </View>
+      ) : null}
+    </DetailScreen>
   );
 }
 
-function Callout({
-  title,
+function Note({
+  icon,
   tone,
+  title,
   body,
 }: {
+  icon: React.ComponentProps<typeof Icon>['name'];
+  tone: string;
   title: string;
-  tone: 'warning' | 'neutral';
   body: string;
 }) {
   const theme = useTheme();
-  const borderColor = tone === 'warning' ? theme.warning : theme.border;
-  const bgColor = tone === 'warning' ? `${theme.warning}11` : theme.surfacePrimary;
-
   return (
-    <View style={[styles.callout, { backgroundColor: bgColor, borderColor }]}>
-      <ThemedText
-        type="smallBold"
-        style={{ color: tone === 'warning' ? theme.warning : theme.text }}>
-        {title}
-      </ThemedText>
-      <ThemedText type="small" themeColor="textSecondary" style={styles.calloutBody}>
-        {body}
-      </ThemedText>
+    <View style={[styles.note, { backgroundColor: theme.surface }]}>
+      <View style={[styles.noteGlyph, { backgroundColor: `${tone}26` }]}>
+        <Icon name={icon} size={17} color={tone} strokeWidth={2} />
+      </View>
+      <View style={styles.noteText}>
+        <ThemedText type="headline">{title}</ThemedText>
+        <ThemedText type="subhead" color="textSecondary">
+          {body}
+        </ThemedText>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-  },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: Spacing.three,
-    paddingBottom: Spacing.two,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  navBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: Radius.pill,
+  hero: {
+    borderRadius: Radius.panel,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  scroll: {
-    flex: 1,
-  },
-  content: {
-    padding: Spacing.three,
-    gap: Spacing.three,
-  },
-  heroCard: {
-    borderRadius: Radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
+    paddingVertical: Space.xxl,
+    minHeight: 220,
   },
   art: {
-    width: 140,
-    height: 140,
+    width: 176,
+    height: 176,
   },
-  wordArt: {
-    width: 140,
-    height: 140,
-    borderRadius: Radius.md,
+  learned: {
+    position: 'absolute',
+    top: Space.md,
+    right: Space.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Space.xs,
+    height: 26,
+    paddingHorizontal: Space.md,
+    borderRadius: Radius.pill,
+  },
+  lead: {
+    gap: Space.xs,
+  },
+  block: {
+    gap: Space.sm,
+  },
+  steps: {
+    borderRadius: Radius.card,
+    padding: Space.lg,
+    gap: Space.md,
+  },
+  step: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Space.md,
+  },
+  stepNumber: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  wordArtText: {
-    textAlign: 'center',
+  stepText: {
+    flex: 1,
   },
-  heroDetails: {
-    width: '100%',
-    gap: Spacing.one,
-  },
-  titleRow: {
+  note: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: Space.md,
+    padding: Space.lg,
+    borderRadius: Radius.card,
   },
-  badge: {
-    paddingVertical: Spacing.half,
-    paddingHorizontal: Spacing.two,
+  noteGlyph: {
+    width: 34,
+    height: 34,
     borderRadius: Radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  section: {
-    gap: Spacing.two,
+  noteText: {
+    flex: 1,
+    gap: 2,
   },
-  chipRow: {
+  chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: Spacing.two,
+    gap: Space.sm,
   },
   chip: {
-    paddingVertical: Spacing.one,
-    paddingHorizontal: Spacing.twoHalf,
-    borderRadius: Radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  callout: {
-    borderRadius: Radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: Spacing.three,
-    gap: Spacing.one,
-  },
-  calloutBody: {
-    lineHeight: 20,
-  },
-  actions: {
-    gap: Spacing.two,
-    marginTop: Spacing.two,
-  },
-  primaryBtn: {
-    minHeight: MinTouchTarget,
-    borderRadius: Radius.md,
-    flexDirection: 'row',
-    alignItems: 'center',
+    height: 34,
     justifyContent: 'center',
-    gap: Spacing.two,
-  },
-  secondaryBtn: {
-    minHeight: MinTouchTarget,
-    borderRadius: Radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emptyWrap: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.two,
-    padding: Spacing.four,
-  },
-  backBtn: {
-    marginTop: Spacing.two,
-    paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.four,
-    borderRadius: Radius.md,
-  },
-  pressed: {
-    opacity: 0.75,
+    paddingHorizontal: Space.md,
+    borderRadius: Radius.chip,
   },
 });

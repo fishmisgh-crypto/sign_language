@@ -61,9 +61,11 @@ export class Speaker {
     if (plan === null) return null;
 
     Speech.speak(plan.text, {
-      language: LANGUAGE_TAGS[plan.language][0],
-      // Slightly under natural pace. These are single words heard once, often
-      // across a table, by someone not expecting them.
+      // The voice, not the language. Amharic spoken through an English voice reads a
+      // transliteration, so asking that engine for `am-ET` would silence it.
+      language: LANGUAGE_TAGS[plan.voice][0],
+      // Slightly under natural pace. These are single words heard once, often across
+      // a table, by someone not expecting them.
       rate: 0.92,
     });
     return plan;
