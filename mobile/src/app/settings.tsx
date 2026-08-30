@@ -155,9 +155,7 @@ export default function SettingsScreen() {
           onPress={() => SettingsStore.update({ onboardingCompleted: false })}
         />
       </Section>
-
     </Screen>
   );
 }
-
 

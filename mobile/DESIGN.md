@@ -129,6 +129,23 @@ State arrives as colour on four corner brackets — resting white at 22%, tint w
 shape is being held, green when it lands, amber when it is offered for a tap — so it
 is readable in peripheral vision without a word.
 
+## Language
+
+Choosing a language changes what is **seen**, not only what is heard. The chosen
+language leads every surface — translation panel, history, phrase sheet — at
+`display` size, with the other two beneath it in a fixed order so the layout never
+reshuffles between words. `present()` in `src/text/present.ts` is the single place
+that decides this.
+
+Languages are named in their own script in every picker: someone looking for Amharic
+is looking for አማርኛ.
+
+Most phones ship no Amharic voice. Rather than substituting English, the app speaks
+the **transliteration** through an English voice — `selam`, not "hello". Afaan Oromo
+is written in Latin script and needs no such help. A `SpeechPlan` therefore carries a
+`language` and a `voice` separately, and only reports a substitution when the language
+itself actually changed.
+
 ## Copy
 
 Plain, short, and about what a person can do. The product never describes its own
