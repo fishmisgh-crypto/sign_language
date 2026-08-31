@@ -1,15 +1,4 @@
-"""Emit normalisation fixtures for the TypeScript port.
 
-The React Native app re-implements `features.normalize_hand` in TypeScript.
-If the two ever disagree the classifier is fed something it was not trained on,
-and the only symptom is quiet inaccuracy -- no exception, no warning.
-
-So the Python that produced every training feature also produces the expected
-outputs, and the TS test asserts against them. Run after any change to
-`features.normalize_hand`:
-
-    python ml/export_ts_fixtures.py
-"""
 from __future__ import annotations
 
 import io

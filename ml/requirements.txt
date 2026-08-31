@@ -1,16 +1,9 @@
-# Sub-Agent 1 (ML Data & Training) — pinned to what is installed and verified working
-# on this machine (Python 3.13.14, Windows, CPU-only).
-#
-# Every pin below is exercised by at least one script in ml/. Nothing speculative.
 
-numpy==2.5.1            # features.py normalization, dataset arrays
-pandas==3.0.5           # train.csv filtering, parquet -> frame table
-pyarrow==25.0.1         # parquet engine for pandas.read_parquet
-scikit-learn==1.9.0     # classification_report / confusion_matrix in train.py
-tensorflow==2.20.0      # model.py, train.py, export_tflite.py (bundles the TFLite converter)
-kaggle==2.2.4           # fetch_subset.py selective competition download
-pytest==9.1.1           # test_features.py
+numpy==2.5.1           
+pandas==3.0.5           
+pyarrow==25.0.1         
+scikit-learn==1.9.0    
+tensorflow==2.20.0      
+kaggle==2.2.4           
+pytest==9.1.1           
 
-# Deliberately NOT required:
-#   matplotlib  - the confusion matrix is emitted as a markdown table, not an image
-#   mediapipe   - the dataset ships pre-extracted landmarks; no video decoding happens here

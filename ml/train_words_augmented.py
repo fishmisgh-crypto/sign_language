@@ -1,24 +1,4 @@
-"""Retrain the word reader on the local corpus, with augmentation.
 
-The vocabulary is fixed by what is on disk: 548 recordings of six words from 21
-people. Adding words needs a download this machine is not set up for, so the honest
-win available here is a better model of the same six — which is what the live reader
-actually leans on.
-
-Two things separate this from the previous run:
-
-**Augmentation that respects the feature contract.** The window is 32 rows of 126
-floats: 63 normalised coordinates followed by their 63 first differences. Augmenting
-the coordinates without recomputing the differences would teach the model that motion
-and position disagree, so every transform here is applied to the *coordinates* and the
-differences are rebuilt afterwards. Left-right mirroring is deliberately excluded:
-extraction already maps every signer onto one handedness, and un-mirroring half the
-corpus would teach the model to ignore the one thing that distinguishes several signs.
-
-**Leave-participants-out, held fixed.** The same 7 people are held out as the reported
-78.8% used, so the numbers are comparable. Scoring against a random split would look
-better and mean nothing: recordings from one person are near-duplicates of each other.
-"""
 
 from __future__ import annotations
 

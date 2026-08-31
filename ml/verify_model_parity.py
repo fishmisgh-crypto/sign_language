@@ -1,12 +1,4 @@
-"""
-Model Forensics & Parity Verification Script for HandSign.
 
-Verifies:
-1. Keras model topology, weights shapes, activations, and parameter count.
-2. Layer-by-layer parameter alignment with TypeScript exported weights.
-3. Validation metrics from evaluation artifacts.
-4. Runs forward pass test vectors through Keras model and dumps test cases for TypeScript classifier test suite.
-"""
 
 import json
 import os

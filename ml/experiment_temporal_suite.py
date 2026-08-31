@@ -1,14 +1,4 @@
-"""
-Comprehensive Temporal Model Experiment Suite.
 
-Executes:
-1. Kinematic Motion Analysis per class (mean displacement, velocity variance).
-2. Temporal Window Comparison (T=16, T=24, T=32).
-3. Architecture Benchmark (1D Temporal CNN vs Deep Separable CNN vs GRU).
-4. Class-weighted training with geometric temporal augmentation.
-5. Confusion matrix, precision, recall, and macro-F1 on held-out participants.
-6. Exports winning model weights to TypeScript and generates parity verification vectors.
-"""
 
 from __future__ import annotations
 

@@ -1,37 +1,4 @@
-"""Train the alphabet classifier on hand GEOMETRY rather than pixels.
 
-Input : 63 features (21 landmarks x 3), normalised per contract section 3
-Output: 28 classes (A-Z, del, space)
-
-There is deliberately no `nothing` class. No hand means no landmarks, so the
-absence of a detection IS the idle state -- measured, not assumed: extraction
-finds a hand in 0% of the `nothing` images. Asking a classifier to name the
-absence of its own input was a workaround for a pixel model that always had
-224x224 of something to look at.
-
-WHY THIS REPLACES THE IMAGE MODEL
----------------------------------
-The bundled EfficientNet takes a 224x224 crop and reports val_accuracy 1.0.
-That number is an artefact: the Kaggle corpus is near-duplicate frames of one
-hand in one room, so a random split leaks and the network scores its own
-training data. It learned a room, not a language.
-
-Landmarks remove almost everything that model was memorising -- skin tone,
-lighting, background, sleeve, sensor -- and keep the part that carries the
-meaning. The `web/` pipeline already demonstrated this shape works.
-
-HOW ACCURACY IS MEASURED HERE
------------------------------
-A CONTIGUOUS split, not a random one -- see `contiguous_split` for the full
-reasoning and for the grouped split that was tried first and failed. Kaggle's
-files are consecutive frames of one continuous recording, so a random split
-puts frame 7 in train and frame 8 in validation and reports a fantasy.
-
-Expect a LOWER number than the image model's 1.0, and read it with its
-caveat: this corpus is one signer in one room, so the number measures
-generalisation across TIME, not across PEOPLE. It is a real measurement of a
-narrow thing.
-"""
 
 from __future__ import annotations
 

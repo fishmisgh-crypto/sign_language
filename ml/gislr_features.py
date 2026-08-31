@@ -1,49 +1,4 @@
-"""Feature extraction for the Google Isolated Sign Language corpus.
 
-WHY THIS EXISTS ALONGSIDE features.py
--------------------------------------
-`ml/features.py` implements the v2 contract: both hands (126) plus a 9-point
-pose subset (27) = 153 features per frame. That contract was written before
-anyone measured what the data actually contains. Measuring it changes the
-design substantially:
-
-    two-handed sequences .............. 0 / 60 sampled
-    weak-hand frame coverage .......... 0.00
-    dominant hand: right / left ....... 37 / 23
-    dominant hand present in frame .... 67% (median 70%)
-    sequence length ................... min 6, median 23, max 205
-
-Three consequences, each of which the v2 contract pays for and gets nothing
-back:
-
-1. HALF THE VECTOR IS STRUCTURALLY ZERO. Every sequence is one-handed, so 63 of
-   the 126 hand features are always empty. The network spends capacity learning
-   that a third of its input is dead.
-
-2. LEFT-HANDED SIGNERS ARE A SEPARATE LANGUAGE. Unmirrored, "drink" signed with
-   the left hand and "drink" signed with the right are different points in
-   feature space, so the model must learn each sign twice from half the
-   examples. Mirroring lefties onto righties is close to a free doubling of the
-   data.
-
-3. A THIRD OF EVERY SEQUENCE IS NOISE. Frames where MediaPipe found no hand
-   carry no information about which sign is being made, but they dilute the
-   resampled window and drag the temporal average toward nothing.
-
-This module fixes all three, and adds the two signals the corpus supports that
-the v2 contract omits: motion, and the lips.
-
-WHY MOTION
-    `docs/model_report.md` records that velocity features left mean accuracy
-    unchanged (68.5% vs 68.9%) but cut fold-to-fold spread 2.7x, from +/-4.1%
-    to +/-1.5%. A model that scores the same but varies a third as much across
-    participants is the better model — that spread IS generalisation error.
-
-WHY LIPS
-    A large share of signs are disambiguated by mouth shape; the corpus ships
-    468 face landmarks and the v2 contract discards all of them. A compact lip
-    subset is cheap and is what the strong public GISLR solutions used.
-"""
 
 from __future__ import annotations
 

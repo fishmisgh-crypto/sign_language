@@ -1,8 +1,4 @@
-"""Export trained alphabet landmark model weights to TypeScript.
 
-Enables ultra-fast, 100% offline, zero-dependency client-side inference
-on Web, iOS, Android, and Desktop with identical math to the Keras/TFLite model.
-"""
 import base64
 import io
 import os

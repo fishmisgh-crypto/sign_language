@@ -1,22 +1,4 @@
-"""Export the word reader into the weights the app runs.
 
-Two jobs:
-
-**Fold batch normalisation into the convolutions.** At inference a BatchNormalization
-layer is a fixed per-channel affine transform, `gamma * (x - mean) / sqrt(var + eps) +
-beta`. Because it sits immediately after a convolution with no non-linearity between
-them, it folds exactly into that convolution's weights and bias:
-
-    W' = W * s        b' = (b - mean) * s + beta,   s = gamma / sqrt(var + eps)
-
-The phone therefore never implements batch norm. This is not an approximation — the
-folded network is numerically the same function, which the parity fixtures then check
-against Keras rather than trust.
-
-**Emit a layer list rather than four named constants.** The previous export hard-coded
-`CONV1`, `CONV2`, `DENSE1`, `DENSE_OUT`, which meant the architecture lived in two
-places and a deeper model could not ship without hand-editing the reader.
-"""
 
 from __future__ import annotations
 

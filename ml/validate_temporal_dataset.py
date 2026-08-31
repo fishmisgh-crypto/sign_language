@@ -1,8 +1,4 @@
-"""
-Phase 4 — Temporal Dataset Validation Script.
-Validates all sequence Parquet files on disk, checks integrity, frame distributions,
-feature dimensions, participant distributions, and produces ml/dataset_report.json.
-"""
+
 
 import os
 import glob

@@ -1,33 +1,4 @@
-"""Extract MediaPipe hand landmarks from the Kaggle ASL Alphabet images.
 
-WHY THIS EXISTS
----------------
-The shipped alphabet classifier takes a 224x224 RGB crop and runs an
-EfficientNet over the pixels. That model reports val_accuracy 1.0, which is
-meaningless: the Kaggle corpus is near-duplicate frames of one hand in one
-room under one light, so a random split leaks, and what the network actually
-learned is that room.
-
-The `web/` implementation does it the right way and proves the point -- it
-feeds MediaPipe's hand geometry to the model, not pixels. Landmarks are
-invariant to skin tone, lighting, background, sleeve and camera quality,
-because they *are* the sign. That is the difference between a model that
-recognises a handshape and one that recognises a photograph.
-
-This script converts the image corpus into that representation, so the
-alphabet model can be retrained on geometry.
-
-OUTPUT
-------
-ml/artifacts_alphabet/landmarks.npz with:
-    X          float32 [N, 63]   normalised, contract section 3
-    y          int32   [N]       class index into labels
-    labels     the 29 class names, in the frozen order
-    sources    the file each row came from, for auditing
-
-Normalisation is imported from ml/features.py rather than re-implemented, so
-there is exactly one definition of it in the project.
-"""
 
 from __future__ import annotations
 

@@ -1,30 +1,5 @@
-"""Ablation over the GISLR feature set, scored leave-participants-out.
-
-THE BASELINE TO BEAT
-    68.9% +/- 4.1%, six classes, 3-fold leave-participants-out over 21
-    participants (docs/model_report.md). That is the only honestly measured
-    number this project has, and it was produced by the v2 contract: both
-    hands (126) plus a 9-point pose subset (27).
-
-WHY LEAVE-PARTICIPANTS-OUT AND NOTHING ELSE
-    A random split puts the same signer in train and validation. The model then
-    scores its own training subjects and reports a number that collapses the
-    moment a stranger uses the app. This project has already been burned twice
-    by exactly that: a discredited 71.2% from one lucky split, and an image
-    model reporting val_accuracy 1.0. Every number here holds out whole people.
-
-WHAT IS BEING TESTED
-    Each variant adds one signal. Reporting mean AND spread across folds
-    matters as much as the mean: spread across held-out participants IS
-    generalisation error, and `docs/model_report.md` already found a change
-    that left the mean flat while cutting spread 2.7x. That was the better
-    model.
-
-Usage:  python ml/gislr_experiment.py [--folds 3] [--epochs 60]
-"""
 
 from __future__ import annotations
-
 import argparse
 import csv
 import io

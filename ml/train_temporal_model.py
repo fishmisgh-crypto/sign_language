@@ -1,11 +1,4 @@
-"""
-Temporal Sign Recognition Training & Export Pipeline.
 
-Trains and evaluates temporal sequence models on the GISLR sequence corpus
-using strict Leave-Participants-Out cross-validation.
-
-Exports weights to TypeScript for ultra-fast, zero-dependency on-device client inference.
-"""
 
 from __future__ import annotations
 

@@ -1,9 +1,4 @@
-"""
-Phase 1 & Phase 6 Analysis:
-Examines all 40 vocabulary classes, analyzes available data vs missing data,
-and computes kinematic motion statistics (mean landmark velocity, displacement)
-to categorize signs into Dynamic, Static, or Mixed.
-"""
+
 
 import os
 import io

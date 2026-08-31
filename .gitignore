@@ -39,3 +39,6 @@ desktop.ini
 
 # Python test cache
 .pytest_cache/
+
+# Local archive snapshots (never commit these - GitHub rejects files >100MB)
+*.zip
