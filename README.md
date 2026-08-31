@@ -6,7 +6,6 @@
 - ✅ **Android**: Full on-device pipeline. MediaPipe hand tracking runs in a local
   native module (`mobile/modules/hand-landmarks`) as a VisionCamera frame processor.
 - ✅ **Web**: Full pipeline, with MediaPipe Hands loaded from CDN.
-- ⏳ **iOS**: Camera path not implemented. The app says so rather than degrading silently.
 
 ---
 
@@ -72,12 +71,12 @@
   - `Dense(64 → 48, ReLU) + Dropout(0.3)`
   - `Dense(48 → 6, Softmax)`
 - **Inference Latency**: Pure TypeScript forward pass in $<0.4\text{ms}$ with zero memory allocations.
-- **Subject-Independent Accuracy**: **75.98%** leave-participants-out validation accuracy across 21 signers (7 signers completely held out).
+- **Subject-Independent Accuracy**: **81.0%** leave-participants-out validation accuracy (macro-F1 0.808) across 21 signers, with 7 signers completely held out.
 - **Supported Temporal Signs (6)**: `boy`, `bye`, `close`, `dad`, `drink`, `finish`.
 
 ### 2.3 Hybrid Motion Detection & Temporal Gating
 - **Motion Gating**: When hand velocity is below threshold ($<0.018$), static alphabet classification runs. When continuous movement is detected, the sliding sequence window activates the 1D Temporal CNN.
-- **LetterGate**: Requires 3 consecutive agreeing frames ($\ge 0.72$ confidence) with 600ms refractory cooldown.
+- **LetterGate**: Requires 8 consecutive agreeing frames ($\ge 0.72$ confidence) with 850ms refractory cooldown at 12fps. Three reading speeds (`relaxed` / `steady` / `quick`) are selectable in Settings via `GATE_SPEEDS`.
 - **TemporalGate**: Requires 3 consecutive frames during trajectory stabilization ($\ge 0.65$ confidence) with 900ms refractory cooldown, committing whole-word signs directly.
 - **Hands-Free Word Termination**: Dropping the hand for $>800\text{ms}$ automatically finalizes the spelled word, looks up the trilingual translation, and speaks it aloud.
 - **Motion Signs (J & Z)**: In static mode, single-frame predictions are marked as `unsure` with tap-to-commit support.
