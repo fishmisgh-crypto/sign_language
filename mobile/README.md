@@ -12,20 +12,35 @@ Expo 57 / React Native 0.86. A sign language translator and course, with all rec
 
 ## Running it
 
-Expo Go will not work — the app has custom native code. You need a development build.
+Expo Go will not work — the app has custom native code.
 
 ```bash
 npm install
-npx expo run:android          # builds + installs on a connected device
-npm run web                   # browser, no native build needed
+cd android && ./gradlew :app:assembleDebug     # the shipping APK
+npm run web                                    # browser, no native build needed
 ```
+
+The APK lands at `android/app/build/outputs/apk/debug/app-debug.apk` and carries its
+own JavaScript bundle, so it needs no development server.
+
+**The release variant does not build on this machine.**
+`:react-native-vision-camera:buildCMakeRelWithDebInfo` fails every time with
+`ninja: error: manifest 'build.ninja' still dirty after 100 tries`. Ruled out: path
+length (built through a short junction), OneDrive touching files mid-build (built with
+sync stopped), parallel execution (`--no-parallel --max-workers=1` removes the repeated
+CMake reconfigure from the log but not the failure), the worklets-core prefab patch
+(both with its forced staleness removed and with the file neutralised), and cache
+state. `ninja -d explain` points at a phony edge for
+`react-native-worklets-coreConfig.cmake` under the RelWithDebInfo prefab tree. The
+Debug native build is unaffected, so `debuggableVariants = []` in
+`plugins/with-eslt-android.js` makes the debug variant self-contained and that is what
+ships. The APK is therefore marked debuggable: identical to install and use, but a
+store would reject it, so fixing the CMake convergence is the work before publishing.
 
 ```bash
-npm test                      # 221 headless tests, no device needed
+npm test                      # 225 headless tests, no device needed
 npm run typecheck
 ```
-
-The Android debug APK lands at `android/app/build/outputs/apk/debug/app-debug.apk`.
 
 ## The recognition pipeline
 
@@ -63,7 +78,7 @@ bitmap shears the image diagonally, which looks like a tracking bug, not a strid
 **Native code lives in `modules/`, never in `android/`.** `android/` and `ios/` are
 generated and gitignored — `expo prebuild --clean` deletes anything hand-edited there.
 Gradle properties that `expo-build-properties` has no option for go in
-`plugins/with-handsign-android.js`.
+`plugins/with-eslt-android.js`.
 
 **R8 and MediaPipe.** MediaPipe resolves protobuf fields reflectively. Minified release
 builds fail once, at runtime, with `Field platform_ for zf0 not found`. The keeps are in

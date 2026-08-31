@@ -67,7 +67,7 @@
           }
         }
       ],
-      "./plugins/with-handsign-android"
+      "./plugins/with-eslt-android"
     ],
     "experiments": {
       "typedRoutes": true,
